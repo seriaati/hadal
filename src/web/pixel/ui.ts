@@ -700,14 +700,15 @@ export class Ui {
       }
     }
     // While a step is open the line in focus stays where it is when the step changes, so that what the pointer is
-    // over does not move away from it: the step moves within its room, or else scrolls.
+    // over does not move away from it: the step moves within its room, or else scrolls. With no line in focus nothing
+    // is held, or a step that grew and shrank again would stay where the growing pushed it.
     const held = this.held?.step === step && this.held.left === left && this.held.bottom === bottom ? this.held : null;
     const active = document.activeElement;
     const id = (active as HTMLElement | null)?.dataset.id ?? "";
     const focused = laid.placed.find((spot) => isControl(spot.part) && spot.part.id === id);
     const was = held?.at.get(id);
-    const by = focused && was !== undefined ? focused.y - was : 0;
-    const where = view(laid.height + footHeight, wish, ceiling, bottom, held ? this.form.scrollTop / scale : 0, held ? { top: held.top, by } : undefined);
+    const keep = held && focused && was !== undefined ? { top: held.top, by: focused.y - was } : undefined;
+    const where = view(laid.height + footHeight, wish, ceiling, bottom, held ? this.form.scrollTop / scale : 0, keep);
     const top = where.top;
     let scroll = where.scroll;
     const across = Math.max(width, ...laid.placed.map((spot) => spot.x + spot.w));
