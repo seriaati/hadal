@@ -27,8 +27,16 @@ export const MAX_PACK_BYTES = 5_000_000;
 /** As the browser sees it: no prompts or answers. */
 export type PackSummary = { id: string; name: string; prompts: number; plays: Record<Play, number> };
 export type SystemPackSummary = PackSummary & { language: Language };
-/** A player's own pack, with when it was added and last changed (ISO times). */
-export type OwnPackSummary = PackSummary & { created: string; updated: string };
+/** A player's own pack, with when it was added and last changed (ISO times), and how it was last published, if it is on the marketplace. */
+export type OwnPackSummary = PackSummary & { created: string; updated: string; market: { id: string; published: string; language: Language; downloadable: boolean } | null };
+/** The marketplace lists the packs published last first, or those the most players added. */
+export const MARKET_SORTS = ["new", "used"] as const;
+export type MarketSort = (typeof MARKET_SORTS)[number];
+/**
+ * A pack on the marketplace. `id` is the marketplace's, not its author's pack id. `adds` is how many players added it,
+ * `added` whether the player looking did, and `mine` whether they published it. `published` is when it last was (ISO).
+ */
+export type MarketPackSummary = PackSummary & { author: string; language: Language; downloadable: boolean; adds: number; added: boolean; mine: boolean; published: string };
 /**
  * What a month's update of the prompts that grow did to one: the answers it added (in English, or in the language of a
  * pack only it asks), the cut-off it moved, whether it mended the sources, the rows it skipped and why; or why it failed.

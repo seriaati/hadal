@@ -1,3 +1,4 @@
+import type { Language } from "../shared/language";
 import { MAX_NAME_LENGTH, MAX_PACK_BYTES, type OwnPackSummary, type Pack } from "../shared/types";
 import { en, type Words } from "../shared/words/en";
 import { sql } from "./db";
@@ -7,11 +8,17 @@ import { PROMPT_COUNTS, summaries, type PromptRow } from "./summaries";
 export const MAX_PACKS = 100;
 
 export async function listPacks(accountId: string): Promise<OwnPackSummary[]> {
-  const listed = summaries<PromptRow & { created_at: Date; updated_at: Date }>(await sql`
-    select id, data->>'name' as name, created_at, updated_at, ${PROMPT_COUNTS}
-    from packs, jsonb_array_elements(data->'prompts') as prompt where account_id = ${accountId}
-    order by lower(data->>'name'), id`);
-  return listed.map(({ created_at, updated_at, ...pack }) => ({ ...pack, created: created_at.toISOString(), updated: updated_at.toISOString() }));
+  const listed = summaries<PromptRow & { created_at: Date; updated_at: Date; market: string | null; published_at: Date | null; language: Language | null; downloadable: boolean | null }>(await sql`
+    select p.id, p.data->>'name' as name, p.created_at, p.updated_at, m.id::text as market, m.published_at, m.language, m.downloadable, ${PROMPT_COUNTS}
+    from packs p left join market_packs m on m.account_id = p.account_id and m.pack_id = p.id, jsonb_array_elements(p.data->'prompts') as prompt
+    where p.account_id = ${accountId}
+    order by lower(p.data->>'name'), p.id`);
+  return listed.map(({ created_at, updated_at, market, published_at, language, downloadable, ...pack }) => ({
+    ...pack,
+    created: created_at.toISOString(),
+    updated: updated_at.toISOString(),
+    market: market && published_at && language ? { id: market, published: published_at.toISOString(), language, downloadable: !!downloadable } : null,
+  }));
 }
 
 /** A pack with the id of one the account already has takes its place: that is how a pack is edited. */

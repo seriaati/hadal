@@ -4,7 +4,7 @@ import privacyPage from "../web/legal/privacy.html";
 import termsPage from "../web/legal/terms.html";
 import type { BunRequest, Server } from "bun";
 import { LANGUAGES, LANGUAGE_COOKIE, isLanguage, wordsIn, type Language } from "../shared/language";
-import { DISCORD_COOKIE, MAX_PACK_BYTES, PROVIDERS, type Config, type DailyDive, type DiscordEntry, type DailyRecorded, type GuestSuits, type Pack, type PackSummary, type Provider, type WriteOrder } from "../shared/types";
+import { DISCORD_COOKIE, MARKET_SORTS, MAX_NAME_LENGTH, MAX_PACK_BYTES, PROVIDERS, type Config, type DailyDive, type DiscordEntry, type DailyRecorded, type GuestSuits, type Pack, type PackSummary, type Provider, type WriteOrder } from "../shared/types";
 import type { Words } from "../shared/words/en";
 import {
   SESSION_DAYS, accountIdOf, accountOf, deleteAccount, isAdmin, linkDiscord, relockSuit, signInFrom, signInWithDiscord, signOut, signUp, signUpWithDiscord, unlinkDiscord,
@@ -20,6 +20,7 @@ import { OWN, buildIndex, countPlays, judge, nearestAnswer, pickPrompts, playabl
 import { resumeWritings, run, stopWriting, writePack, writingOf } from "./generate";
 import { removeKey, saveKey } from "./keys";
 import { judgeLive } from "./live";
+import { addMarketPack, dropMarketPack, listMarket, loadMarketPack, publishPack, takeDown, unpublishPack } from "./market";
 import { formatPack } from "./packs";
 import { review, reviewList, saveReviewed } from "./review";
 import { channelHasRoom, lost, receive, usePrompts, type Member } from "./rooms";
@@ -179,6 +180,12 @@ async function dailyPlayer(req: BunRequest, answer: (player: string) => Promise<
     req.cookies.set(BROWSER, browser, cookieOptions(req, BROWSER_DAYS));
   }
   return answer(`b${browser}`);
+}
+
+async function signedIn(req: BunRequest, answer: (accountId: string) => Promise<Response>) {
+  const accountId = await accountIdOf(req.cookies.get(SESSION));
+  if (!accountId) return Response.json({ problems: [wordsOf(req).packs.signInFirst] }, { status: 401 });
+  return answer(accountId);
 }
 
 async function writing(req: BunRequest, answer: (accountId: string) => Promise<Response>) {
@@ -431,6 +438,63 @@ const server = Bun.serve({
       },
       PATCH: (req) => packs(req, async (accountId) => renamePack(accountId, req.params.id, String(((await req.json()) as { name: unknown }).name ?? ""), wordsOf(req))),
       DELETE: (req) => packs(req, (accountId) => removePack(accountId, req.params.id)),
+    },
+    // PUT publishes the pack as it now stands, or publishes it again; the uploader chose `downloadable` on the consent screen.
+    "/api/packs/:id/published": {
+      PUT: (req) =>
+        signedIn(req, async (accountId) => {
+          const { language, downloadable } = (await req.json()) as { language: unknown; downloadable: unknown };
+          if (!isLanguage(language) || typeof downloadable !== "boolean") return new Response("Bad language or downloadable", { status: 400 });
+          const problems = await publishPack(accountId, req.params.id, language, downloadable, wordsOf(req));
+          if (!problems) return new Response("Unknown pack", { status: 404 });
+          return problems.length ? Response.json({ problems }, { status: 400 }) : new Response(null, { status: 204 });
+        }),
+    },
+    // `language` (none for every language), `sort` (one of MARKET_SORTS), `q` (words of a pack's name or its author's), `added=1` (only the player's).
+    "/api/market": {
+      GET: async (req) => {
+        const query = new URL(req.url).searchParams;
+        const language = query.get("language");
+        const sort = MARKET_SORTS.find((one) => one === query.get("sort")) ?? "new";
+        const search = (query.get("q") ?? "").trim().slice(0, MAX_NAME_LENGTH);
+        const viewer = await accountIdOf(req.cookies.get(SESSION));
+        return Response.json(await listMarket(viewer, { language: isLanguage(language) ? language : null, sort, search, added: query.get("added") === "1" }));
+      },
+    },
+    // GET is a download: only of a pack its uploader let be downloaded, unless it is the player's own. DELETE unpublishes the player's own.
+    "/api/market/:id": {
+      DELETE: (req) =>
+        signedIn(req, async (accountId) => {
+          await unpublishPack(accountId, req.params.id);
+          return new Response(null, { status: 204 });
+        }),
+      GET: async (req) => {
+        const found = await loadMarketPack(req.params.id);
+        if (!found) return new Response("Unknown pack", { status: 404 });
+        if (!found.downloadable && found.accountId !== (await accountIdOf(req.cookies.get(SESSION)))) return new Response("Not downloadable", { status: 403 });
+        return new Response(JSON.stringify(found.pack, null, 2), {
+          headers: { "content-type": "application/json", "content-disposition": `attachment; filename="${found.pack.id}.json"` },
+        });
+      },
+    },
+    "/api/market/:id/added": {
+      PUT: (req) =>
+        signedIn(req, async (accountId) => {
+          const problems = await addMarketPack(accountId, req.params.id, wordsOf(req));
+          return problems.length ? Response.json({ problems }, { status: 400 }) : new Response(null, { status: 204 });
+        }),
+      DELETE: (req) =>
+        signedIn(req, async (accountId) => {
+          await dropMarketPack(accountId, req.params.id);
+          return new Response(null, { status: 204 });
+        }),
+    },
+    "/api/admin/market/:id": {
+      DELETE: (req) =>
+        admin(req, async () => {
+          await takeDown(req.params.id);
+          return new Response(null, { status: 204 });
+        }),
     },
     "/api/admin/packs": {
       GET: (req) => admin(req, async () => Response.json(await listSystemPacks())),
