@@ -4,7 +4,7 @@ import { sql } from "./db";
 import { validatePack } from "./packs";
 import { PROMPT_COUNTS, summaries, type PromptRow } from "./summaries";
 
-export const MAX_PACKS = 25;
+export const MAX_PACKS = 100;
 
 export async function listPacks(accountId: string): Promise<OwnPackSummary[]> {
   const listed = summaries<PromptRow & { created_at: Date; updated_at: Date }>(await sql`
