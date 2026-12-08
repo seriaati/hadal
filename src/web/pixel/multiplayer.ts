@@ -286,7 +286,7 @@ export class MultiplayerPanel {
     return this.place(
       view.players
         .filter((player) => !player.ghost)
-        .map((player, slot) => ({ slot, suit: player.suit, name: player.nickname, lit: player.host || player.ready, focus: player.id === view.you, depth: 0, host: player.host, muted: player.muted, crowned: this.crownedOf(player.id), you: player.id === view.you, lastDepth: last(player.id), called: this.calledOf(player), spoken: this.spoken.get(player.id) ?? 0, joined: player.id === view.you ? performance.now() / 1000 - this.joinedAt : undefined })),
+        .map((player, slot) => ({ slot, suit: player.suit, name: player.nickname, lit: player.host || player.ready, focus: player.id === view.you, depth: 0, host: player.host, muted: player.muted, crowned: this.crownedOf(player.id), you: player.id === view.you, lastDepth: last(player.id), reading: player.reading, called: this.calledOf(player), spoken: this.spoken.get(player.id) ?? 0, joined: player.id === view.you ? performance.now() / 1000 - this.joinedAt : undefined })),
     );
   }
 
@@ -364,8 +364,9 @@ export class MultiplayerPanel {
     if (!this.ending || performance.now() / 1000 - this.ending.at < this.ending.rise + 1) return;
     this.ending = null;
     this.ui.go(this.first);
-    if (this.gone) this.gone = false;
-    else this.ui.go(this.room, "act");
+    if (this.gone) return void (this.gone = false);
+    this.ui.go(this.room, "act");
+    if (this.client.view) this.client.send({ type: "seen" });
   }
 
   /** The dive of the room as a game the scene can draw, while there is one; at its end, the depth unwinding as the divers come up. */

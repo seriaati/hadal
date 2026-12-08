@@ -134,7 +134,7 @@ function enter(member: Member, message: { nickname: string; suit: number; ghost?
   const ghost = message.ghost === true;
   if (ghost ? room.players.length - diversOf(room).length >= MAX_GHOSTS : diversOf(room).length >= MAX_PLAYERS) return ghost ? "ghosts-full" : "full";
   if (room.players.some((player) => player.nickname === nickname)) return "name-taken";
-  const player: Player = { id: room.nextId++, nickname, suit: message.suit, ready: false, host: !room.players.length, muted: false, ghost, member };
+  const player: Player = { id: room.nextId++, nickname, suit: message.suit, ready: false, host: !room.players.length, muted: false, ghost, reading: false, member };
   room.players.push(player);
   rooms.set(room.code, room);
   places.set(member, room);
@@ -211,7 +211,11 @@ async function start(member: Member, room: Room): Promise<Refusal | void> {
   const ended = (divers: Finish[]) => {
     room.dive = null;
     room.last = { mode, divers };
-    for (const player of room.players) player.ready = false;
+    for (const player of room.players) {
+      player.ready = false;
+      // Only a dive with divers in it has an end screen.
+      player.reading = divers.length > 0;
+    }
     tell(room);
   };
   // A swarm is judged by the packs alone.
@@ -298,6 +302,13 @@ function dress(member: Member, room: Room, suit: number) {
   const player = room.players.find((one) => one.member === member)!;
   if (room.dive || !isSuit(suit) || player.suit === suit) return;
   player.suit = suit;
+  tell(room);
+}
+
+function seen(member: Member, room: Room) {
+  const player = room.players.find((one) => one.member === member)!;
+  if (!player.reading) return;
+  player.reading = false;
   tell(room);
 }
 
@@ -484,6 +495,7 @@ export async function receive(member: Member, text: string) {
   else if (message?.type === "mute" && room) mute(member, room, message.id, message.muted === true);
   else if (message?.type === "chat" && room) refuse(chat(member, room, message.text));
   else if (message?.type === "suit" && room) dress(member, room, message.suit);
+  else if (message?.type === "seen" && room) seen(member, room);
   else if (message?.type === "ghost" && room) refuse(haunt(member, room, message.ghost === true, message.id));
   else if ((message?.type === "typing" || message?.type === "answer" || message?.type === "out") && room?.dive) {
     const id = room.players.find((player) => player.member === member)!.id;

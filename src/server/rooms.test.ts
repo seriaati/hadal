@@ -93,7 +93,7 @@ test("creating a room makes its host, with a code and the settings a room starts
   await say(host, { type: "create", nickname: " Ana ", suit: 3 });
   const view = seen(host);
   expect(view.code).toMatch(/^[ACDEFGHJKLMNPRSTUWYZ]{5}$/);
-  expect(view.players).toEqual([{ id: view.you, nickname: "ana", suit: 3, ready: false, host: true, muted: false, ghost: false }]);
+  expect(view.players).toEqual([{ id: view.you, nickname: "ana", suit: 3, ready: false, host: true, muted: false, ghost: false, reading: false }]);
   expect(view.settings).toEqual(DEFAULT_SETTINGS);
 });
 
@@ -659,6 +659,30 @@ test("a room is asked no prompt twice until it has been asked every one", async 
   expect(asked).toHaveLength(20);
   expect(new Set(asked.slice(0, 14)).size).toBe(14);
   leave(host);
+  usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }, { id: "lakes", name: "Lakes", prompts: [lake] }]));
+});
+
+test("everyone is on the end screen of a dive until they close it, but not of one the host ended", async () => {
+  const timers: (() => void)[] = [];
+  usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }]), { now: () => 0, after: (_, then) => (timers.push(then), () => {}) });
+  const { host, others } = await room(null, "ben");
+  const ben = others[0]!;
+  const reading = () => seen(host).players.map((player) => player.reading);
+  await say(ben, { type: "ready", ready: true });
+  await say(host, { type: "start" });
+  await say(host, { type: "end" });
+  expect(reading()).toEqual([false, false]);
+  await say(ben, { type: "ready", ready: true });
+  await say(host, { type: "start" });
+  while (seen(host).dive) {
+    await say(seen(host).dive!.turn === seen(host).you ? host : ben, { type: "out", text: "" });
+    timers.pop()!();
+  }
+  expect(reading()).toEqual([true, true]);
+  await say(ben, { type: "seen" });
+  expect(reading()).toEqual([true, false]);
+  leave(host);
+  leave(ben);
   usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }, { id: "lakes", name: "Lakes", prompts: [lake] }]));
 });
 

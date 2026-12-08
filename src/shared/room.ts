@@ -82,8 +82,11 @@ export const SWARM_HOLD = 1.5;
 /** Seconds the playback of a diver with this many right answers takes. */
 export const playbackSeconds = (right: number, lead = SWARM_LEAD) => lead + right * SWARM_STEP + SWARM_HOLD;
 
-/** `muted`: the host has stopped them talking to the room. `ghost`: they take no place among the divers, and only watch the dives. */
-export type RoomPlayer = { id: number; nickname: string; suit: number; ready: boolean; host: boolean; muted: boolean; ghost: boolean };
+/**
+ * `muted`: the host has stopped them talking to the room. `ghost`: they take no place among the divers, and only watch the
+ * dives. `reading`: they are still on the end screen of the last dive.
+ */
+export type RoomPlayer = { id: number; nickname: string; suit: number; ready: boolean; host: boolean; muted: boolean; ghost: boolean; reading: boolean };
 /**
  * A diver of the dive under way: their depth in metres, and the lamps on their line. In "longest" and "chaos" also
  * their hearts, the points in their bar, and whether they are out of the dive (no hearts left).
@@ -189,6 +192,8 @@ export type ClientMessage =
   | { type: "ready"; ready: boolean }
   /** Between dives, the player puts on another suit. */
   | { type: "suit"; suit: number }
+  /** The player closed the end screen of the last dive, and is back in the room. */
+  | { type: "seen" }
   /** The player changed the game's language. */
   | { type: "language"; language: Language }
   /** Between dives, the player becomes a ghost, or a diver again if a place is free; with `id`, the host makes that player a ghost. */

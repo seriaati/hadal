@@ -149,6 +149,8 @@ export type Crew = {
   you?: boolean;
   /** In a room before a dive: how deep they went in the last dive. */
   lastDepth?: number;
+  /** In a room before a dive: they are still on the last dive's end screen. */
+  reading?: boolean;
   /** In a room before a dive: the host called them to get ready `called` seconds ago, and they are still not. */
   called?: number;
   /**
@@ -953,7 +955,8 @@ export class Scene {
       const gone = line.out || (line.dying ?? 0) >= HEART_GONE;
       const tag = line.depthLabel && !gone ? formatMeters(line.depth) : "";
       const left = line.hearts !== undefined && line.dying !== undefined && !gone && Math.floor(line.dying * 8) % 2 === 0 ? line.hearts + 1 : line.hearts;
-      const hearts = gone ? 2 + OUT[0]!.length : left === undefined ? 0 : 2 + heartsWidth(left);
+      // One still on the end screen has dots after their name, which come one by one, as if they were still writing.
+      const hearts = gone ? 2 + OUT[0]!.length : left === undefined ? (line.reading ? 6 : 0) : 2 + heartsWidth(left);
       const crown = line.host || line.muted ? 7 : 0;
       // While the crown flies to them it is not yet on their head; as it lands it glints.
       const flying = !!line.crowned && line.crowned.t < CROWN_SECONDS;
@@ -1007,6 +1010,7 @@ export class Scene {
       frame.emit = 0;
       if (gone) frame.sprite(OUT, end + 2, y);
       else if (left !== undefined) drawHearts(frame, left, end + 2, y);
+      else if (line.reading) for (let i = 0; i < Math.floor(time * 3) % 4; i++) frame.put(end + i * 2, y + 4, 6);
       if (tag) drawText(frame, tiny, tag, at(measure(tiny, tag)), under ? y + 8 : y - 8, 6);
       // Over the highest of their name, their depth and the player's own mark; over the helmet when they are named under the boots.
       anchors.set(line.name, { cx: line.x + 10, y: (under ? line.y : tag ? y - 8 : y) - (line.you && !under ? 6 : 0) - 1, down: false });
