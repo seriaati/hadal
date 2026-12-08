@@ -560,11 +560,11 @@ export class Scene {
         const y = place + (away?.dy ?? 0) + (death?.dy ?? 0);
         // One hauled up into the boat takes their lantern with them.
         const lit = diver.lit && (!death || death.lit) && (!away || (away.lit && y + 17 > screenY(SURFACE_ROW)));
-        return { ...diver, x, y, bob, depth, lit, fade: away?.fade ?? 0, spirit: away?.spirit ?? 0, lamps: hang(marks, diver.lamps ?? [], depth, x) };
+        return { ...diver, x, y, bob, drift: away?.dy ?? 0, depth, lit, fade: away?.fade ?? 0, spirit: away?.spirit ?? 0, lamps: hang(marks, diver.lamps ?? [], depth, x) };
       });
     const lamps = lines.flatMap((line) => line.lamps);
-    // Without the bob, or the top of the dock would bob with the divers.
-    this.floor = Math.max(0, ...lines.map((line) => line.y - line.bob + 34));
+    // Without the bob or the drift of one going, or the top of the dock would move with them.
+    this.floor = Math.max(0, ...lines.map((line) => line.y - line.bob - line.drift + 34));
     const lead = lines.find((line) => line.focus);
     if (lead) this.focus = { x: lead.x + 10, y: lead.y + 12 };
     const sub = vessel(game);
