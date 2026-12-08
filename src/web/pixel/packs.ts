@@ -416,6 +416,32 @@ export class PacksPanel {
     if (added) this.ui.focus(`pack:${added.id}`);
   }
 
+  /** A file dropped on the game is added as "Add a pack" adds one, with the list of packs open to show it. */
+  async drop(files: File[]) {
+    if (this.ui.top !== this.list && this.ui.top !== this.refusal) {
+      this.ui.close();
+      this.ui.go(this.list);
+      // Loaded first, so that the pack the upload brings is told apart from those already there.
+      await this.load();
+    }
+    if (!this.account.account || this.busy) return;
+    // One at a time: each upload is told apart from the packs the one before left.
+    let first: string[] | undefined;
+    const others: string[] = [];
+    for (const file of files) {
+      const before = this.refused;
+      await this.add(file);
+      if (this.refused === before) continue;
+      if (first) others.push(file.name);
+      else first = this.refused;
+    }
+    // A later file that was added takes the refusal of an earlier one off the screen: it is put back, with the others named.
+    if (!first) return;
+    this.refused = others.length ? [...first, t().packs.alsoNotAdded(others)] : first;
+    this.refusedFile = true;
+    if (this.ui.open && this.ui.top !== this.refusal) this.ui.go(this.refusal);
+  }
+
   private async rename(pack: OwnPackSummary) {
     const name = this.ui.value("packName").trim();
     if (!name) return;

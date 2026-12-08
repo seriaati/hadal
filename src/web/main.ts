@@ -16,6 +16,7 @@ import { Glitch, strength } from "./pixel/glitch";
 import { MultiplayerPanel } from "./pixel/multiplayer";
 import { PacksPanel } from "./pixel/packs";
 import { Scene, type Menu } from "./pixel/scene";
+import { drawDropHint } from "./pixel/drop";
 import { drawAdmin, drawCog, drawUpdate, overIcon } from "./pixel/icons";
 import { settingsStep } from "./pixel/settings";
 import { caret, selection, steering, Ui, type Part, type Step } from "./pixel/ui";
@@ -346,6 +347,31 @@ const onPointer = (event: PointerEvent) => {
   // A tap anywhere does what Enter does after a verdict: a phone's keyboard may be closed.
   else if (!multiplayer.diving && game.phase === "verdict" && event.pointerType !== "mouse") pressEnter(game);
 };
+/** dragover comes several times a second while a file is held still; a drag that ends outside the page sends no dragleave in some browsers. */
+const FILE_OVER_MS = 1000;
+/** When a file was last held over the game, in milliseconds, or 0 once it has left or been let go. */
+let fileOver = 0;
+/** At the title only: a drop in a dive or a room would carry the player off into the packs. */
+const takesDrop = () => shown.phase === "title" && !multiplayer.lobby && !ending;
+const holdsFile = (event: DragEvent) => !!event.dataTransfer?.types.includes("Files");
+// Every drop is stopped, even one not taken: the browser would leave the game to show the file, or hand it to a
+// hidden file control under the pointer.
+addEventListener("dragover", (event: DragEvent) => {
+  if (!holdsFile(event)) return;
+  event.preventDefault();
+  event.dataTransfer!.dropEffect = takesDrop() ? "copy" : "none";
+  fileOver = performance.now();
+});
+addEventListener("dragleave", (event: DragEvent) => {
+  if (!event.relatedTarget) fileOver = 0;
+});
+addEventListener("drop", (event: DragEvent) => {
+  if (!holdsFile(event)) return;
+  event.preventDefault();
+  fileOver = 0;
+  const files = [...event.dataTransfer!.files];
+  if (files.length && takesDrop()) void packs.drop(files);
+});
 input.addEventListener("keydown", onKey);
 addEventListener("mousedown", keepFocus);
 /**
@@ -471,6 +497,7 @@ requestAnimationFrame(function loop(now) {
     Object.assign(talkButton.style, { left: `${box.x * s}px`, top: `${box.y * s}px`, width: `${box.w * s}px`, height: `${box.h * s}px` });
   }
   ui.draw(frame, scene, display.scale, now / 1000, shown.phase !== "title");
+  if (now - fileOver < FILE_OVER_MS && takesDrop()) drawDropHint(frame, t().packs.dropHint);
   display.pace(elapsed);
   display.present(frame, lights);
   sound.update(shown, scene, dt, glitch);
