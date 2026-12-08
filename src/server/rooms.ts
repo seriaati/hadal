@@ -1,5 +1,5 @@
 import {
-  BAR_FULL, CHAT_EVERY, CHAT_MAX, DEFAULT_AIR, HEARTS, airRange, DEFAULT_SETTINGS, DIVE_PROMPTS, MAX_GHOSTS, MAX_PLAYERS, MODES, ROOM_CODE_LENGTH,
+  BAR_FULL, CHAT_EVERY, CHAT_MAX, HEARTS, airRange, defaultAir, DEFAULT_SETTINGS, DIVE_PROMPTS, MAX_GHOSTS, MAX_PLAYERS, MODES, ROOM_CODE_LENGTH,
   type ClientMessage, type Finish, type Gone, type Hearts, type Mode, type Refusal, type RoomPlayer, type RoomSettings, type RoomView, type ServerMessage,
 } from "../shared/room";
 import { SUITS } from "../shared/suits";
@@ -101,7 +101,7 @@ async function remembered(member: Member, saved: unknown): Promise<RoomSettings>
   const settings: RoomSettings = { ...DEFAULT_SETTINGS, builtIn: packsIn[member.language] ?? [] };
   if (!saved || typeof saved !== "object") return settings;
   const { mode, air, hearts, builtIn, ownPacks, judging } = saved as Record<string, unknown>;
-  if (MODES.includes(mode as Mode)) Object.assign(settings, { mode, air: DEFAULT_AIR[mode as Mode] });
+  if (MODES.includes(mode as Mode)) Object.assign(settings, { mode, air: defaultAir(mode as Mode, member.language) });
   const [least, most] = airRange(settings.mode);
   if (Number.isInteger(air) && (air as number) >= least && (air as number) <= most) settings.air = air as number;
   if (HEARTS.includes(hearts as Hearts)) settings.hearts = hearts as Hearts;
@@ -165,7 +165,7 @@ async function change(member: Member, room: Room, changes: Partial<RoomSettings>
   const old = room.settings;
   const settings: RoomSettings = {
     mode: changes.mode ?? old.mode,
-    air: changes.air ?? (changes.mode ? DEFAULT_AIR[changes.mode] : old.air),
+    air: changes.air ?? (changes.mode ? defaultAir(changes.mode, member.language) : old.air),
     hearts: changes.hearts ?? old.hearts,
     builtIn: changes.builtIn ?? old.builtIn,
     ownPacks: changes.ownPacks ?? old.ownPacks,

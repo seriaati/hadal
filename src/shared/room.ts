@@ -1,3 +1,4 @@
+import type { Language } from "./language";
 import type { GamePrompt, Verdict } from "./types";
 
 /** The divers a room holds, and the ghosts besides them, who only watch every dive. */
@@ -15,6 +16,8 @@ export const AIR_MAX = 60;
 export const SWARM_AIR_MIN = 10;
 export const SWARM_AIR_MAX = 120;
 export const DEFAULT_AIR: Record<Mode, number> = { deepest: 30, longest: 15, chaos: 8, swarm: 30 };
+/** Chinese is typed through an input method, slower than English, so a swarm in it starts with more air. */
+export const defaultAir = (mode: Mode, language: Language): number => (mode === "swarm" && language !== "en" ? 60 : DEFAULT_AIR[mode]);
 /** The least and the most seconds of air a mode may be given. */
 export const airRange = (mode: Mode): [number, number] => (mode === "swarm" ? [SWARM_AIR_MIN, SWARM_AIR_MAX] : [AIR_MIN, AIR_MAX]);
 

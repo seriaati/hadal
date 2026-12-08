@@ -298,6 +298,18 @@ test("a new mode brings its own air unless the air is given too", async () => {
   expect(seen(host).settings).toMatchObject({ mode: "deepest", air: 45 });
 });
 
+test("a swarm brings more air in Chinese", async () => {
+  const host = { ...member(), language: "zh-TW" as const };
+  await say(host, { type: "create", nickname: "host", suit: 0 });
+  await say(host, { type: "settings", settings: { mode: "swarm" } });
+  expect(seen(host).settings.air).toBe(60);
+  leave(host);
+  const english = await room();
+  await say(english.host, { type: "settings", settings: { mode: "swarm" } });
+  expect(seen(english.host).settings.air).toBe(30);
+  leave(english.host);
+});
+
 test("the host sets how easily new hearts are won, medium at first", async () => {
   const { host } = await room();
   expect(seen(host).settings.hearts).toBe("medium");
