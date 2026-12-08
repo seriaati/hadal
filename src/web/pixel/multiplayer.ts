@@ -109,6 +109,8 @@ export class MultiplayerPanel {
   private pinged = -Infinity;
   private packs: PackSummary[] = [];
   private builtIn: PackSummary[] = [];
+  /** The language the built-in packs were asked for in, and the server last told of. */
+  private language: Language | null = null;
   private copiedAt = -Infinity;
   /** The code of the room whose link opened the game, until it is joined. */
   private linked = "";
@@ -163,9 +165,18 @@ export class MultiplayerPanel {
   show() {
     this.note = "";
     // Asked each time: the language, and with it the built-in packs, may have changed.
-    void fetch("/api/builtin").then(async (res) => res.ok && (this.builtIn = (await res.json()) as PackSummary[]));
+    this.loadBuiltIn();
     this.ui.go(this.first);
     if (inDiscord) this.ui.go(this.channel, "enter");
+  }
+
+  private loadBuiltIn() {
+    const language = (this.language = currentLanguage());
+    void fetch("/api/builtin").then(async (res) => {
+      const packs = res.ok ? ((await res.json()) as PackSummary[]) : null;
+      // The language may have changed again while they were asked.
+      if (packs && language === currentLanguage()) this.builtIn = packs;
+    });
   }
 
   joinByLink(code: string) {
@@ -189,6 +200,11 @@ export class MultiplayerPanel {
     const view = this.client.view;
     const host = view?.players.find((player) => player.id === view.you)?.host;
     if (this.ui.top === this.playerStep && (!host || this.ending || !view!.players.some((player) => player.id === this.picked))) this.ui.back();
+    // The connection keeps the language it was opened in, from room to room, until it is told another.
+    if (this.language && this.language !== currentLanguage()) {
+      this.loadBuiltIn();
+      if (this.client.connected) this.client.send({ type: "language", language: this.language! });
+    }
     if (this.diving || this.ending) return;
     if (!this.ui.holds(this.first)) this.client.close();
     else if (this.client.view && !this.ui.holds(this.room)) this.client.leave();

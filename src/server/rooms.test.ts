@@ -64,6 +64,30 @@ test("a new room plays the built-in packs of its host's language", async () => {
   usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }, { id: "lakes", name: "Lakes", prompts: [lake] }]));
 });
 
+test("a host who changes language plays its built-in packs, unless the room plays some already, and so does their next room", async () => {
+  usePrompts({ en: [{ id: "seas", name: "Seas", prompts: [ocean] }], "zh-CN": [], "zh-TW": [{ id: "hu", name: "湖泊", prompts: [lake] }] });
+  const { host, others } = await room(null, "ben");
+  await say(others[0]!, { type: "ready", ready: true });
+  await say(host, { type: "language", language: "zh-TW" });
+  expect(seen(host).settings.builtIn).toEqual(["hu"]);
+  expect(seen(others[0]!).players[1]!.ready).toBe(false);
+  await say(host, { type: "settings", settings: { builtIn: ["hu", "seas"] } });
+  await say(host, { type: "language", language: "en" });
+  expect(seen(host).settings.builtIn).toEqual(["hu", "seas"]);
+  // A guest's language is theirs alone.
+  await say(others[0]!, { type: "language", language: "zh-TW" });
+  await say(host, { type: "settings", settings: { builtIn: ["seas"] } });
+  await say(others[0]!, { type: "language", language: "en" });
+  expect(seen(host).settings.builtIn).toEqual(["seas"]);
+  await say(host, { type: "language", language: "zh-TW" });
+  await say(host, { type: "leave" });
+  leave(others[0]!);
+  await say(host, { type: "create", nickname: "host", suit: 0 });
+  expect(seen(host).settings.builtIn).toEqual(["hu"]);
+  leave(host);
+  usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }, { id: "lakes", name: "Lakes", prompts: [lake] }]));
+});
+
 test("creating a room makes its host, with a code and the settings a room starts with", async () => {
   const host = member();
   await say(host, { type: "create", nickname: " Ana ", suit: 3 });

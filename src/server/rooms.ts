@@ -3,7 +3,7 @@ import {
   type ClientMessage, type Finish, type Gone, type Hearts, type Mode, type Refusal, type RoomPlayer, type RoomSettings, type RoomView, type ServerMessage,
 } from "../shared/room";
 import { SUITS } from "../shared/suits";
-import type { Language } from "../shared/language";
+import { isLanguage, type Language } from "../shared/language";
 import { NICKNAME, type GamePrompt, type Pack } from "../shared/types";
 import { heard } from "./counts";
 import { listPacks, loadPack } from "./custom";
@@ -293,6 +293,22 @@ function haunt(member: Member, room: Room, ghost: boolean, id?: number): Refusal
   tell(room);
 }
 
+/**
+ * The player's language changes. The host can choose only among the built-in packs of their language, so a room of theirs
+ * that plays none of them plays all of them instead, as a new room would.
+ */
+function speak(member: Member, room: Room | undefined, language: unknown) {
+  if (!isLanguage(language)) return;
+  member.language = language;
+  if (!room || room.dive || !isHost(member, room)) return;
+  const theirs = packsIn[language] ?? [];
+  const { builtIn } = room.settings;
+  if (!builtIn.length || builtIn.some((id) => theirs.includes(id))) return;
+  room.settings = { ...room.settings, builtIn: theirs };
+  for (const player of room.players) player.ready = false;
+  tell(room);
+}
+
 /** The host stops another player talking to the room, or lets them again. */
 function mute(member: Member, room: Room, id: number, muted: boolean) {
   const player = room.players.find((one) => one.id === id);
@@ -442,6 +458,7 @@ export async function receive(member: Member, text: string) {
   }
   if (message?.type === "ping") return member.send({ type: "pong" });
   const room = places.get(member);
+  if (message?.type === "language") return speak(member, room, message.language);
   const refuse = (reason: Refusal | void) => reason && member.send({ type: "refused", reason });
   if (message?.type === "create" && !room) {
     const settings = await remembered(member, message.settings);
