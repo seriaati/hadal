@@ -172,9 +172,9 @@ const SPEECH_FADE = 0.6;
 /** How a diver leaves the sea: out of the room, or into it as a ghost, which is not seen there. */
 export type Going = Gone | "ghost";
 /** How long a diver who went out of the room is seen going, in seconds. */
-export const GOING_SECONDS: Record<Going, number> = { left: 1.4, removed: 1, banned: 2.6, ghost: 1.8 };
+export const GOING_SECONDS: Record<Going, number> = { left: 1.4, removed: 1, banned: 2.6, ghost: 1 };
 /** How long one becoming a ghost takes to turn into one, before they fade away, in seconds. */
-const HAUNT = 0.6;
+const HAUNT = 0.35;
 /** When the line of a banned diver snaps, and how long one removed is jolted before they are yanked up. */
 const SNAP = 0.6;
 const JOLT = 0.25;
