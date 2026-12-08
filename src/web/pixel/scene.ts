@@ -143,6 +143,8 @@ export type Crew = {
   muted?: boolean;
   /** They went out of the room `t` seconds ago. */
   going?: { how: Going; t: number };
+  /** They came back from being a ghost `returning` seconds ago: becoming one, played backwards. */
+  returning?: number;
   /** The crown came to them `t` seconds ago, from the diver named `from`. */
   crowned?: { from: string; t: number };
   /** In a room before a dive: the player's own diver. */
@@ -554,7 +556,7 @@ export class Scene {
         const bob = settled && !death?.limp ? Math.round(Math.sin(time * 1.3 + diver.slot * 2)) : 0;
         const place = screenY(rowOf(depth)) + bob - held(game) + staggered(diver.slot);
         // Hauled up, a diver is out of sight once their boots are under the hull, or over the top of the screen.
-        const away = diver.going ? going(diver.going, place + 26 - Math.max(0, screenY(SURFACE_ROW))) : null;
+        const away = diver.going ? going(diver.going, place + 26 - Math.max(0, screenY(SURFACE_ROW))) : diver.returning !== undefined ? going({ how: "ghost", t: GOING_SECONDS.ghost - diver.returning }, 0) : null;
         const x = lineX(diver.slot) + (away?.dx ?? 0);
         const marks = crew ? (this.marks.get(diver.name) ?? this.marks.set(diver.name, new Map()).get(diver.name)!) : this.reached;
         const y = place + (away?.dy ?? 0) + (death?.dy ?? 0);

@@ -133,6 +133,8 @@ export class MultiplayerPanel {
   private joinedAt = -Infinity;
   /** Divers who have just gone out of the room, as they were last seen, how they went and when, in seconds. */
   private departing: { crew: Crew; how: Going; at: number }[] = [];
+  /** When each player who was a ghost became a diver again, by id, in seconds. */
+  private returned = new Map<number, number>();
   /** The divers as last shown, so that one who goes is seen off from where they were. */
   private shown: Crew[] = [];
   /** The room's host as the server last said, and the last time the crown passed: to whom, from whom, and when. */
@@ -283,10 +285,15 @@ export class MultiplayerPanel {
     if (!view) return [{ slot: 0, suit: this.wardrobe.worn, name: "", lit: true, focus: true, depth: 0 }];
     // The host has no ready of their own: starting the dive is it. Ghosts are not in the sea.
     const last = (id: number) => view.last?.divers.find((diver) => diver.id === id)?.depth;
+    const now = performance.now() / 1000;
+    const returning = (id: number) => {
+      const t = now - (this.returned.get(id) ?? -Infinity);
+      return t < GOING_SECONDS.ghost ? t : undefined;
+    };
     return this.place(
       view.players
         .filter((player) => !player.ghost)
-        .map((player, slot) => ({ slot, suit: player.suit, name: player.nickname, lit: player.host || player.ready, focus: player.id === view.you, depth: 0, host: player.host, muted: player.muted, crowned: this.crownedOf(player.id), you: player.id === view.you, lastDepth: last(player.id), reading: player.reading, called: this.calledOf(player), spoken: this.spoken.get(player.id) ?? 0, joined: player.id === view.you ? performance.now() / 1000 - this.joinedAt : undefined })),
+        .map((player, slot) => ({ slot, suit: player.suit, name: player.nickname, lit: player.host || player.ready, focus: player.id === view.you, depth: 0, host: player.host, muted: player.muted, crowned: this.crownedOf(player.id), you: player.id === view.you, lastDepth: last(player.id), reading: player.reading, called: this.calledOf(player), spoken: this.spoken.get(player.id) ?? 0, joined: player.id === view.you ? now - this.joinedAt : undefined, returning: returning(player.id) })),
     );
   }
 
@@ -688,7 +695,11 @@ export class MultiplayerPanel {
   }
 
   private hearGhosts({ code, players }: RoomView) {
-    for (const player of players) if (player.ghost && this.ghostly.get(`${code}:${player.id}`) === false) this.seeOff(player.id, "ghost");
+    for (const player of players) {
+      const was = this.ghostly.get(`${code}:${player.id}`);
+      if (player.ghost && was === false) this.seeOff(player.id, "ghost");
+      if (!player.ghost && was === true) this.returned.set(player.id, performance.now() / 1000);
+    }
     this.ghostly = new Map(players.map((player) => [`${code}:${player.id}`, player.ghost]));
   }
 
