@@ -111,6 +111,8 @@ export class MultiplayerPanel {
   private builtIn: PackSummary[] = [];
   /** The language the built-in packs were asked for in, and the server last told of. */
   private language: Language | null = null;
+  /** The suit last sent to the room, until the room comes back. */
+  private dressed: number | null = null;
   private copiedAt = -Infinity;
   /** The code of the room whose link opened the game, until it is joined. */
   private linked = "";
@@ -206,8 +208,15 @@ export class MultiplayerPanel {
       if (this.client.connected) this.client.send({ type: "language", language: this.language! });
     }
     if (this.diving || this.ending) return;
-    if (!this.ui.holds(this.first)) this.client.close();
-    else if (this.client.view && !this.ui.holds(this.room)) this.client.leave();
+    if (!this.ui.holds(this.first)) return this.client.close();
+    if (this.client.view && !this.ui.holds(this.room)) return this.client.leave();
+    // A suit put on in the wardrobe opened from the room is worn in it.
+    const me = view?.players.find((player) => player.id === view.you);
+    const worn = this.wardrobe.worn;
+    if (me && me.suit !== worn && this.dressed !== worn) {
+      this.dressed = worn;
+      this.client.send({ type: "suit", suit: worn });
+    }
   }
 
   /** In a dive the host may press another diver's name to open what they can do to them. */
@@ -509,6 +518,7 @@ export class MultiplayerPanel {
     const entering = this.ui.top === this.create || this.ui.top === this.join || this.ui.top === this.channel;
     if (message.type === "room") {
       this.air = null;
+      this.dressed = null;
       this.sent = performance.now() / 1000;
       const { code, players, settings, you } = message.room;
       // What the host has just changed is remembered, to start their next room with.
@@ -979,7 +989,7 @@ export class MultiplayerPanel {
     return { title: words.builtIn, rows: [...builtInRows(this.choice(settings)), ...this.refusal("settings")] };
   };
 
-  /** The player's own diver: what they say and becoming a ghost. The suit is chosen before joining, and kept in the room. */
+  /** The player's own diver: what they say, their suit and becoming a ghost. */
   private ownStep = (): Step => {
     const view = this.client.view;
     const you = view?.players.find((player) => player.id === view.you);
@@ -1003,6 +1013,7 @@ export class MultiplayerPanel {
       rows: [
         // The key that opens the chat, which a phone has none of.
         { kind: "press", id: "speak", label: t().rooms.sayIt, value: matchMedia("(pointer: coarse)").matches ? undefined : t().rooms.sayKey, press: speak },
+        { kind: "press", id: "suit", label: t().rooms.suit, value: t().suits.names[this.wardrobe.worn], press: () => this.wardrobe.show() },
         { kind: "press", id: "ghost", label: t().rooms.becomeGhost, press: haunt },
       ],
     };

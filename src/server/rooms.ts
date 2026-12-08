@@ -293,6 +293,14 @@ function haunt(member: Member, room: Room, ghost: boolean, id?: number): Refusal
   tell(room);
 }
 
+/** Between dives a player may put on another suit. */
+function dress(member: Member, room: Room, suit: number) {
+  const player = room.players.find((one) => one.member === member)!;
+  if (room.dive || !isSuit(suit) || player.suit === suit) return;
+  player.suit = suit;
+  tell(room);
+}
+
 /**
  * The player's language changes. The host can choose only among the built-in packs of their language, so a room of theirs
  * that plays none of them plays all of them instead, as a new room would.
@@ -475,6 +483,7 @@ export async function receive(member: Member, text: string) {
   else if (message?.type === "remove" && room) remove(member, room, message.id, message.ban === true);
   else if (message?.type === "mute" && room) mute(member, room, message.id, message.muted === true);
   else if (message?.type === "chat" && room) refuse(chat(member, room, message.text));
+  else if (message?.type === "suit" && room) dress(member, room, message.suit);
   else if (message?.type === "ghost" && room) refuse(haunt(member, room, message.ghost === true, message.id));
   else if ((message?.type === "typing" || message?.type === "answer" || message?.type === "out") && room?.dive) {
     const id = room.players.find((player) => player.member === member)!.id;

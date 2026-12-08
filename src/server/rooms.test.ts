@@ -173,6 +173,19 @@ test("a player joins in the suit they chose, even one another diver wears", asyn
   leave(host);
 });
 
+test("between dives a player puts on another suit", async () => {
+  const { host, others } = await room(null, "ben");
+  await say(others[0]!, { type: "suit", suit: 4 });
+  expect(seen(host).players.map((player) => player.suit)).toEqual([0, 4]);
+  await say(others[0]!, { type: "suit", suit: SUITS });
+  expect(seen(host).players[1]!.suit).toBe(4);
+  await say(others[0]!, { type: "ready", ready: true });
+  await say(host, { type: "start" });
+  await say(others[0]!, { type: "suit", suit: 2 });
+  expect(seen(host).players[1]!.suit).toBe(4);
+  leave(host);
+});
+
 test("a player whose connection closes keeps their place, and takes it back from the same browser", async () => {
   const { host, others: [ben], code } = await room(null, "ben");
   const id = seen(ben!).you;

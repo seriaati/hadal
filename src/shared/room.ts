@@ -187,6 +187,8 @@ export type ClientMessage =
   /** The page's connection closed, and it takes its place in the room back: player `id`, or if the room is gone, as one of these settings. */
   | { type: "back"; code: string; id: number; nickname: string; suit: number; ghost?: boolean; settings: Partial<RoomSettings> }
   | { type: "ready"; ready: boolean }
+  /** Between dives, the player puts on another suit. */
+  | { type: "suit"; suit: number }
   /** The player changed the game's language. */
   | { type: "language"; language: Language }
   /** Between dives, the player becomes a ghost, or a diver again if a place is free; with `id`, the host makes that player a ghost. */
