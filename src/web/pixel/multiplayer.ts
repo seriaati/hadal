@@ -848,6 +848,12 @@ export class MultiplayerPanel {
       you.host ? { kind: "summary", id: "setup", facts, value: words.change, says: words.setUp, press: () => this.open(this.setup) } : { kind: "summary", facts },
       { kind: "gap" },
     ];
+    if (you.ghost && you.host) rows.push({ kind: "press", id: "ghost", label: words.becomeDiver, quiet: !free, press: () => haunt(false) }, ...this.refusal("ghost"));
+    // A ghost has no diver to open what they say from, as a phone needs: this line does.
+    if (you.ghost) rows.push({ kind: "press", id: "speak", label: words.sayIt, value: matchMedia("(pointer: coarse)").matches ? undefined : words.sayKey, press: () => this.ui.openChat("speak") });
+    const ghosts = view.players.length - divers.length;
+    if (ghosts) rows.push({ kind: "press", id: "ghosts", label: words.ghosts, value: String(ghosts), press: () => this.open(this.ghostsStep) });
+    // The one thing the room is for comes last, wherever the player is in it.
     if (you.host) {
       // While some are not ready, a press calls them, and a bell rings.
       const says = waiting.length ? words.callSays(t().list(waiting)) : undefined;
@@ -868,12 +874,7 @@ export class MultiplayerPanel {
         press: () => this.client.send({ type: "ready", ready: !you.ready }),
       });
     }
-    if (you.ghost && you.host) rows.push({ kind: "press", id: "ghost", label: words.becomeDiver, quiet: !free, press: () => haunt(false) });
-    rows.push(...this.refusal("ghost"));
-    // A ghost has no diver to open what they say from, as a phone needs: this line does.
-    if (you.ghost) rows.push({ kind: "press", id: "speak", label: words.sayIt, value: matchMedia("(pointer: coarse)").matches ? undefined : words.sayKey, press: () => this.ui.openChat("speak") });
-    const ghosts = view.players.length - divers.length;
-    if (ghosts) rows.push({ kind: "press", id: "ghosts", label: words.ghosts, value: String(ghosts), press: () => this.open(this.ghostsStep) });
+    if (!you.host) rows.push(...this.refusal("ghost"));
     if (this.client.offline) rows.push({ kind: "note", text: words.reconnecting, bad: true });
     const copy = () => this.copy(view.code);
     const copied = performance.now() - this.copiedAt < COPIED_FOR;
