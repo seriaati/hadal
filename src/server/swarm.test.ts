@@ -58,16 +58,16 @@ function swarm(order: number[], over = index) {
   const heard: string[] = [];
   const prompts = [over.get("food/dessert")!.prompt, over.get("food/fruit")!.prompt];
   const running = new Swarm({
-    index: over, prompts, order, air: AIR, clock, heard: (_, typed) => heard.push(typed), changed: () => {}, ended: (finish) => ended.push(finish),
+    index: over, prompts, order, air: AIR, clock, heard: (_, typed, __, apart) => heard.push(apart ? `apart: ${typed}` : typed), changed: () => {}, ended: (finish) => ended.push(finish),
   });
   running.start();
   return { swarm: running, clock, ended, heard, view: (you: number) => running.view(you) };
 }
 
-test("of a swarm's answers only those to a prompt asked only in swarms are counted, each once", () => {
+test("a swarm's answers are counted each once, apart from normal play's for a prompt normal play asks too", () => {
   const { swarm: running, heard } = swarm([1, 2]);
   running.answer(1, "custard");
-  expect(heard).toEqual([]);
+  expect(heard).toEqual(["apart: custard"]);
   const swarmOnly = swarm([1, 2], buildIndex([{ ...PACK, prompts: PACK.prompts.map((prompt) => ({ ...prompt, play: ["swarm" as const] })) }]));
   for (const [id, text] of [[1, "custard"], [1, "Custard"], [2, "custard"], [1, "cake"]] as const) swarmOnly.swarm.answer(id, text);
   expect(swarmOnly.heard).toEqual(["custard", "custard", "cake"]);

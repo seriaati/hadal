@@ -52,6 +52,7 @@ afterAll(async () => {
   await sql`delete from accounts where username in ${sql(made)}`;
   // The answers given in these rooms are counted like any others, under the test packs' ids.
   await sql`delete from answer_counts where split_part(prompt, '/', 1) in ('hu', 'lakes', 'seas', 'desserts')`;
+  await sql`delete from swarm_counts where split_part(prompt, '/', 1) in ('hu', 'lakes', 'seas', 'desserts')`;
 });
 
 test("a new room plays the built-in packs of its host's language", async () => {
@@ -66,12 +67,36 @@ test("a new room plays the built-in packs of its host's language", async () => {
   usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }, { id: "lakes", name: "Lakes", prompts: [lake] }]));
 });
 
+test("a host who changes language plays its built-in packs, unless the room plays some already, and so does their next room", async () => {
+  usePrompts({ en: [{ id: "seas", name: "Seas", prompts: [ocean] }], "zh-CN": [], "zh-TW": [{ id: "hu", name: "湖泊", prompts: [lake] }] });
+  const { host, others } = await room(null, "ben");
+  await say(others[0]!, { type: "ready", ready: true });
+  await say(host, { type: "language", language: "zh-TW" });
+  expect(seen(host).settings.builtIn).toEqual(["hu"]);
+  expect(seen(others[0]!).players[1]!.ready).toBe(false);
+  await say(host, { type: "settings", settings: { builtIn: ["hu", "seas"] } });
+  await say(host, { type: "language", language: "en" });
+  expect(seen(host).settings.builtIn).toEqual(["hu", "seas"]);
+  // A guest's language is theirs alone.
+  await say(others[0]!, { type: "language", language: "zh-TW" });
+  await say(host, { type: "settings", settings: { builtIn: ["seas"] } });
+  await say(others[0]!, { type: "language", language: "en" });
+  expect(seen(host).settings.builtIn).toEqual(["seas"]);
+  await say(host, { type: "language", language: "zh-TW" });
+  await say(host, { type: "leave" });
+  leave(others[0]!);
+  await say(host, { type: "create", nickname: "host", suit: 0 });
+  expect(seen(host).settings.builtIn).toEqual(["hu"]);
+  leave(host);
+  usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }, { id: "lakes", name: "Lakes", prompts: [lake] }]));
+});
+
 test("creating a room makes its host, with a code and the settings a room starts with", async () => {
   const host = member();
   await say(host, { type: "create", nickname: " Ana ", suit: 3 });
   const view = seen(host);
   expect(view.code).toMatch(/^[ACDEFGHJKLMNPRSTUWYZ]{5}$/);
-  expect(view.players).toEqual([{ id: view.you, nickname: "ana", suit: 3, ready: false, host: true, muted: false, ghost: false }]);
+  expect(view.players).toEqual([{ id: view.you, nickname: "ana", suit: 3, ready: false, host: true, muted: false, ghost: false, reading: false }]);
   expect(view.settings).toEqual(DEFAULT_SETTINGS);
 });
 
@@ -148,6 +173,19 @@ test("a guest says they are ready; the host has no ready to give", async () => {
 test("a player joins in the suit they chose, even one another diver wears", async () => {
   const { host } = await room(null, "ben", "cal");
   expect(seen(host).players.map((player) => player.suit)).toEqual([0, 1, 1]);
+  leave(host);
+});
+
+test("between dives a player puts on another suit", async () => {
+  const { host, others } = await room(null, "ben");
+  await say(others[0]!, { type: "suit", suit: 4 });
+  expect(seen(host).players.map((player) => player.suit)).toEqual([0, 4]);
+  await say(others[0]!, { type: "suit", suit: SUITS });
+  expect(seen(host).players[1]!.suit).toBe(4);
+  await say(others[0]!, { type: "ready", ready: true });
+  await say(host, { type: "start" });
+  await say(others[0]!, { type: "suit", suit: 2 });
+  expect(seen(host).players[1]!.suit).toBe(4);
   leave(host);
 });
 
@@ -298,6 +336,18 @@ test("a new mode brings its own air unless the air is given too", async () => {
   expect(seen(host).settings).toMatchObject({ mode: "longest", air: 15 });
   await say(host, { type: "settings", settings: { mode: "deepest", air: 45 } });
   expect(seen(host).settings).toMatchObject({ mode: "deepest", air: 45 });
+});
+
+test("a swarm brings more air in Chinese", async () => {
+  const host = { ...member(), language: "zh-TW" as const };
+  await say(host, { type: "create", nickname: "host", suit: 0 });
+  await say(host, { type: "settings", settings: { mode: "swarm" } });
+  expect(seen(host).settings.air).toBe(60);
+  leave(host);
+  const english = await room();
+  await say(english.host, { type: "settings", settings: { mode: "swarm" } });
+  expect(seen(english.host).settings.air).toBe(30);
+  leave(english.host);
 });
 
 test("the host sets how easily new hearts are won, medium at first", async () => {
@@ -684,6 +734,30 @@ test("a room is asked no prompt twice until it has been asked every one", async 
   usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }, { id: "lakes", name: "Lakes", prompts: [lake] }]));
 });
 
+test("everyone is on the end screen of a dive until they close it, but not of one the host ended", async () => {
+  const timers: (() => void)[] = [];
+  usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }]), { now: () => 0, after: (_, then) => (timers.push(then), () => {}) });
+  const { host, others } = await room(null, "ben");
+  const ben = others[0]!;
+  const reading = () => seen(host).players.map((player) => player.reading);
+  await say(ben, { type: "ready", ready: true });
+  await say(host, { type: "start" });
+  await say(host, { type: "end" });
+  expect(reading()).toEqual([false, false]);
+  await say(ben, { type: "ready", ready: true });
+  await say(host, { type: "start" });
+  while (seen(host).dive) {
+    await say(seen(host).dive!.turn === seen(host).you ? host : ben, { type: "out", text: "" });
+    timers.pop()!();
+  }
+  expect(reading()).toEqual([true, true]);
+  await say(ben, { type: "seen" });
+  expect(reading()).toEqual([true, false]);
+  leave(host);
+  leave(ben);
+  usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [ocean] }, { id: "lakes", name: "Lakes", prompts: [lake] }]));
+});
+
 test("a dive is refused when no prompt has an answer for every diver", async () => {
   usePrompts(inEnglish([{ id: "seas", name: "Seas", prompts: [{ id: "one", text: "Name a sea", answers: [{ text: "Baltic", tier: "uncommon" }] }] }]));
   const { host, others } = await room(null, "ben");
@@ -829,7 +903,7 @@ test("a prompt asked only in swarms is not asked in a dive of another mode", asy
   leave(host);
 });
 
-test("in a swarm each player is sent only their own answers, chat may name no answer, and nothing is counted", async () => {
+test("in a swarm each player is sent only their own answers, chat may name no answer, and answers are counted apart", async () => {
   usePrompts(inEnglish([{ id: "desserts", name: "Desserts", prompts: [dessert] }]));
   const { host, others } = await room(null, "ben", "cal");
   const [ben, cal] = others as [Fake, Fake];
@@ -854,6 +928,8 @@ test("in a swarm each player is sent only their own answers, chat may name no an
   expect(said(host, "go go go")).toBe(true);
   await Bun.sleep(50);
   expect([...(await sql`select 1 from answer_counts where split_part(prompt, '/', 1) = 'desserts'`)]).toEqual([]);
+  const apart = await sql`select answer, judged from swarm_counts where split_part(prompt, '/', 1) = 'desserts' order by answer`;
+  expect([...apart]).toEqual([{ answer: "cake", judged: "Cake" }, { answer: "custard", judged: null }, { answer: "pavlova", judged: "Pavlova" }]);
   leave(host);
   leave(ben);
   leave(cal);

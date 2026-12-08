@@ -28,7 +28,7 @@ const dive = (air: number): DiveView => ({
 const room = (dive: DiveView | null): RoomView => ({
   code: "ACDEF",
   you: 0,
-  players: [{ id: 0, nickname: "ana", suit: 0, ready: true, host: true, muted: false, ghost: false }, { id: 1, nickname: "ben", suit: 1, ready: true, host: false, muted: false, ghost: false }],
+  players: [{ id: 0, nickname: "ana", suit: 0, ready: true, host: true, muted: false, ghost: false, reading: false }, { id: 1, nickname: "ben", suit: 1, ready: true, host: false, muted: false, ghost: false, reading: false }],
   settings: { ...DEFAULT_SETTINGS, builtIn: [] },
   dive,
   swarm: null,

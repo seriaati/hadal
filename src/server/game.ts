@@ -1,4 +1,5 @@
 import { Converter } from "opencc-js/t2cn";
+import { pinyin } from "pinyin-pro";
 import { SWARM_LEAST_ANSWERS, SWARM_LEAST_KNOWN } from "../shared/room";
 import { answerSuit } from "../shared/suits";
 import { PLAYS, TIERS, type Answer, type GamePrompt, type Pack, type PackSummary, type Play, type Prompt, type Verdict } from "../shared/types";
@@ -167,11 +168,37 @@ function misspelled(answers: Map<string, Answer>, typed: string): Answer | undef
   return tied ? undefined : nearest;
 }
 
+/** Two Chinese characters or more: one alone too often sounds like another right answer, or a wrong one (李 is not 梨). */
+const HAN = /^\p{Script=Han}{2,}$/u;
+/** Toneless pinyin, a syllable to a character, read as words so a character with two readings gets the one it has there. */
+const sound = (text: string) => pinyin(text, { toneType: "none", type: "array", v: true }).join(" ");
+const sounds = new WeakMap<PromptEntry, Map<string, Set<Answer>>>();
+
+/**
+ * The Chinese answer that `typed` sounds the same as, if exactly one does: its characters were picked wrong in the
+ * input method (手爾 for 首爾). Tones are left out, since most who type pinyin type none.
+ */
+function misheard(entry: PromptEntry, typed: string): Answer | undefined {
+  if (!HAN.test(typed)) return undefined;
+  let bySound = sounds.get(entry);
+  if (!bySound) {
+    bySound = new Map();
+    for (const [spelling, answer] of entry.answers) {
+      if (!HAN.test(spelling)) continue;
+      const key = sound(spelling);
+      bySound.set(key, (bySound.get(key) ?? new Set()).add(answer));
+    }
+    sounds.set(entry, bySound);
+  }
+  const found = bySound.get(sound(typed));
+  return found?.size === 1 ? [...found][0] : undefined;
+}
+
 export function judge(index: PromptIndex, promptId: string, input: string): Verdict | null {
   const entry = index.get(promptId);
   if (!entry) return null;
   const typed = normalize(input);
-  const answer = entry.answers.get(typed) ?? misspelled(entry.answers, typed);
+  const answer = entry.answers.get(typed) ?? misspelled(entry.answers, typed) ?? misheard(entry, typed);
   if (!answer) return { answer: null, rarity: 0 };
   const suit = answerSuit([answer.text, ...(answer.aliases ?? [])]);
   return { answer: answer.text, rarity: TIERS[answer.tier], ...(suit === undefined ? {} : { suit }) };

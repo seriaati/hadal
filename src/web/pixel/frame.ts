@@ -70,9 +70,11 @@ export class Frame {
   hushed: ((x: number, y: number) => boolean) | null = null;
   /** Where this is true, nothing is drawn: words come in through it. */
   veil: ((x: number, y: number) => boolean) | null = null;
-  /** Rows above `clipTop` and from `clipBottom` down are not drawn on. */
+  /** Rows above `clipTop` and from `clipBottom` down are not drawn on, nor columns left of `clipLeft` and from `clipRight` on. */
   clipTop = 0;
   clipBottom = Infinity;
+  clipLeft = 0;
+  clipRight = Infinity;
 
   resize(width: number, height: number) {
     if (width === this.width && height === this.height) return;
@@ -97,7 +99,7 @@ export class Frame {
   put(x: number, y: number, color: number) {
     x |= 0;
     y |= 0;
-    if (x < 0 || y < 0 || x >= this.width || y >= this.height || y < this.clipTop || y >= this.clipBottom || this.veil?.(x, y)) return;
+    if (x < 0 || y < 0 || x >= this.width || y >= this.height || y < this.clipTop || y >= this.clipBottom || x < this.clipLeft || x >= this.clipRight || this.veil?.(x, y)) return;
     const i = y * this.width + x;
     const hushed = this.hushed?.(x, y) ?? false;
     this.color[i] = hushed ? Math.min(color, 4) : color;
@@ -110,7 +112,7 @@ export class Frame {
   putFine(fx: number, fy: number, color: number) {
     const x = fx >> 1;
     const y = fy >> 1;
-    if (x < 0 || y < 0 || x >= this.width || y >= this.height || y < this.clipTop || y >= this.clipBottom || this.veil?.(x, y)) return;
+    if (x < 0 || y < 0 || x >= this.width || y >= this.height || y < this.clipTop || y >= this.clipBottom || x < this.clipLeft || x >= this.clipRight || this.veil?.(x, y)) return;
     const i = y * this.width + x;
     const hushed = this.hushed?.(x, y) ?? false;
     this.fine[fy * this.width * 2 + fx] = (hushed ? Math.min(color, 4) : color) + 1;

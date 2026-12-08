@@ -112,6 +112,10 @@ export class MultiplayerPanel {
   /** The marketplace packs the player added, which a host may play. */
   private market: PackSummary[] = [];
   private builtIn: PackSummary[] = [];
+  /** The language the built-in packs were asked for in, and the server last told of. */
+  private language: Language | null = null;
+  /** The suit last sent to the room, until the room comes back. */
+  private dressed: number | null = null;
   private copiedAt = -Infinity;
   /** The code of the room whose link opened the game, until it is joined. */
   private linked = "";
@@ -132,6 +136,8 @@ export class MultiplayerPanel {
   private joinedAt = -Infinity;
   /** Divers who have just gone out of the room, as they were last seen, how they went and when, in seconds. */
   private departing: { crew: Crew; how: Going; at: number }[] = [];
+  /** When each player who was a ghost became a diver again, by id, in seconds. */
+  private returned = new Map<number, number>();
   /** The divers as last shown, so that one who goes is seen off from where they were. */
   private shown: Crew[] = [];
   /** The room's host as the server last said, and the last time the crown passed: to whom, from whom, and when. */
@@ -166,9 +172,18 @@ export class MultiplayerPanel {
   show() {
     this.note = "";
     // Asked each time: the language, and with it the built-in packs, may have changed.
-    void fetch("/api/builtin").then(async (res) => res.ok && (this.builtIn = (await res.json()) as PackSummary[]));
+    this.loadBuiltIn();
     this.ui.go(this.first);
     if (inDiscord) this.ui.go(this.channel, "enter");
+  }
+
+  private loadBuiltIn() {
+    const language = (this.language = currentLanguage());
+    void fetch("/api/builtin").then(async (res) => {
+      const packs = res.ok ? ((await res.json()) as PackSummary[]) : null;
+      // The language may have changed again while they were asked.
+      if (packs && language === currentLanguage()) this.builtIn = packs;
+    });
   }
 
   joinByLink(code: string) {
@@ -192,9 +207,21 @@ export class MultiplayerPanel {
     const view = this.client.view;
     const host = view?.players.find((player) => player.id === view.you)?.host;
     if (this.ui.top === this.playerStep && (!host || this.ending || !view!.players.some((player) => player.id === this.picked))) this.ui.back();
+    // The connection keeps the language it was opened in, from room to room, until it is told another.
+    if (this.language && this.language !== currentLanguage()) {
+      this.loadBuiltIn();
+      if (this.client.connected) this.client.send({ type: "language", language: this.language! });
+    }
     if (this.diving || this.ending) return;
-    if (!this.ui.holds(this.first)) this.client.close();
-    else if (this.client.view && !this.ui.holds(this.room)) this.client.leave();
+    if (!this.ui.holds(this.first)) return this.client.close();
+    if (this.client.view && !this.ui.holds(this.room)) return this.client.leave();
+    // A suit put on in the wardrobe opened from the room is worn in it.
+    const me = view?.players.find((player) => player.id === view.you);
+    const worn = this.wardrobe.worn;
+    if (me && me.suit !== worn && this.dressed !== worn) {
+      this.dressed = worn;
+      this.client.send({ type: "suit", suit: worn });
+    }
   }
 
   /** In a dive the host may press another diver's name to open what they can do to them. */
@@ -261,10 +288,15 @@ export class MultiplayerPanel {
     if (!view) return [{ slot: 0, suit: this.wardrobe.worn, name: "", lit: true, focus: true, depth: 0 }];
     // The host has no ready of their own: starting the dive is it. Ghosts are not in the sea.
     const last = (id: number) => view.last?.divers.find((diver) => diver.id === id)?.depth;
+    const now = performance.now() / 1000;
+    const returning = (id: number) => {
+      const t = now - (this.returned.get(id) ?? -Infinity);
+      return t < GOING_SECONDS.ghost ? t : undefined;
+    };
     return this.place(
       view.players
         .filter((player) => !player.ghost)
-        .map((player, slot) => ({ slot, suit: player.suit, name: player.nickname, lit: player.host || player.ready, focus: player.id === view.you, depth: 0, host: player.host, muted: player.muted, crowned: this.crownedOf(player.id), you: player.id === view.you, lastDepth: last(player.id), called: this.calledOf(player), spoken: this.spoken.get(player.id) ?? 0, joined: player.id === view.you ? performance.now() / 1000 - this.joinedAt : undefined })),
+        .map((player, slot) => ({ slot, suit: player.suit, name: player.nickname, lit: player.host || player.ready, focus: player.id === view.you, depth: 0, host: player.host, muted: player.muted, crowned: this.crownedOf(player.id), you: player.id === view.you, lastDepth: last(player.id), reading: player.reading, called: this.calledOf(player), spoken: this.spoken.get(player.id) ?? 0, joined: player.id === view.you ? now - this.joinedAt : undefined, returning: returning(player.id) })),
     );
   }
 
@@ -342,8 +374,9 @@ export class MultiplayerPanel {
     if (!this.ending || performance.now() / 1000 - this.ending.at < this.ending.rise + 1) return;
     this.ending = null;
     this.ui.go(this.first);
-    if (this.gone) this.gone = false;
-    else this.ui.go(this.room, "act");
+    if (this.gone) return void (this.gone = false);
+    this.ui.go(this.room, "act");
+    if (this.client.view) this.client.send({ type: "seen" });
   }
 
   /** The dive of the room as a game the scene can draw, while there is one; at its end, the depth unwinding as the divers come up. */
@@ -496,6 +529,7 @@ export class MultiplayerPanel {
     const entering = this.ui.top === this.create || this.ui.top === this.join || this.ui.top === this.channel;
     if (message.type === "room") {
       this.air = null;
+      this.dressed = null;
       this.sent = performance.now() / 1000;
       const { code, players, settings, you } = message.room;
       // What the host has just changed is remembered, to start their next room with.
@@ -664,7 +698,11 @@ export class MultiplayerPanel {
   }
 
   private hearGhosts({ code, players }: RoomView) {
-    for (const player of players) if (player.ghost && this.ghostly.get(`${code}:${player.id}`) === false) this.seeOff(player.id, "ghost");
+    for (const player of players) {
+      const was = this.ghostly.get(`${code}:${player.id}`);
+      if (player.ghost && was === false) this.seeOff(player.id, "ghost");
+      if (!player.ghost && was === true) this.returned.set(player.id, performance.now() / 1000);
+    }
     this.ghostly = new Map(players.map((player) => [`${code}:${player.id}`, player.ghost]));
   }
 
@@ -813,6 +851,12 @@ export class MultiplayerPanel {
       you.host ? { kind: "summary", id: "setup", facts, value: words.change, says: words.setUp, press: () => this.open(this.setup) } : { kind: "summary", facts },
       { kind: "gap" },
     ];
+    if (you.ghost && you.host) rows.push({ kind: "press", id: "ghost", label: words.becomeDiver, quiet: !free, press: () => haunt(false) }, ...this.refusal("ghost"));
+    // A ghost has no diver to open what they say from, as a phone needs: this line does.
+    if (you.ghost) rows.push({ kind: "press", id: "speak", label: words.sayIt, value: matchMedia("(pointer: coarse)").matches ? undefined : words.sayKey, press: () => this.ui.openChat("speak") });
+    const ghosts = view.players.length - divers.length;
+    if (ghosts) rows.push({ kind: "press", id: "ghosts", label: words.ghosts, value: String(ghosts), press: () => this.open(this.ghostsStep) });
+    // The one thing the room is for comes last, wherever the player is in it.
     if (you.host) {
       // While some are not ready, a press calls them, and a bell rings.
       const says = waiting.length ? words.callSays(t().list(waiting)) : undefined;
@@ -833,12 +877,7 @@ export class MultiplayerPanel {
         press: () => this.client.send({ type: "ready", ready: !you.ready }),
       });
     }
-    if (you.ghost && you.host) rows.push({ kind: "press", id: "ghost", label: words.becomeDiver, quiet: !free, press: () => haunt(false) });
-    rows.push(...this.refusal("ghost"));
-    // A ghost has no diver to open what they say from, as a phone needs: this line does.
-    if (you.ghost) rows.push({ kind: "press", id: "speak", label: words.sayIt, value: matchMedia("(pointer: coarse)").matches ? undefined : words.sayKey, press: () => this.ui.openChat("speak") });
-    const ghosts = view.players.length - divers.length;
-    if (ghosts) rows.push({ kind: "press", id: "ghosts", label: words.ghosts, value: String(ghosts), press: () => this.open(this.ghostsStep) });
+    if (!you.host) rows.push(...this.refusal("ghost"));
     if (this.client.offline) rows.push({ kind: "note", text: words.reconnecting, bad: true });
     const copy = () => this.copy(view.code);
     const copied = performance.now() - this.copiedAt < COPIED_FOR;
@@ -970,7 +1009,7 @@ export class MultiplayerPanel {
     return { title: words.builtIn, rows: [...builtInRows(this.choice(settings)), ...this.refusal("settings")] };
   };
 
-  /** The player's own diver: what they say and becoming a ghost. The suit is chosen before joining, and kept in the room. */
+  /** The player's own diver: what they say, their suit and becoming a ghost. */
   private ownStep = (): Step => {
     const view = this.client.view;
     const you = view?.players.find((player) => player.id === view.you);
@@ -994,6 +1033,7 @@ export class MultiplayerPanel {
       rows: [
         // The key that opens the chat, which a phone has none of.
         { kind: "press", id: "speak", label: t().rooms.sayIt, value: matchMedia("(pointer: coarse)").matches ? undefined : t().rooms.sayKey, press: speak },
+        { kind: "press", id: "suit", label: t().rooms.suit, value: t().suits.names[this.wardrobe.worn], press: () => this.wardrobe.show() },
         { kind: "press", id: "ghost", label: t().rooms.becomeGhost, press: haunt },
       ],
     };

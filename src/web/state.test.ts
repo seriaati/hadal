@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import { SWARM_HOLD, SWARM_PAUSE, SWARM_STEP } from "../shared/room";
-import { AIR_SECONDS, CHAOS_AIR_SECONDS, DROP_SECONDS, LOST_SECONDS, SWARM_AIR_SECONDS, createGame, leave, lostDive, pressEnter, start, startDaily, tick } from "./state";
+import { AIR_SECONDS, CHAOS_AIR_SECONDS, DROP_SECONDS, LOST_SECONDS, createGame, leave, lostDive, pressEnter, start, startDaily, swarmAir, tick } from "./state";
 
 // Every test file runs in one process: the server's tests need the real `fetch` back.
 const realFetch = globalThis.fetch;
@@ -178,7 +178,7 @@ test("a swarm asks for prompts with answers enough, takes many answers, and play
   const game = createGame();
   await start(game, undefined, "swarm");
   expect(asked[0]!.url).toBe("/api/game?swarm=1");
-  expect(game.air).toBe(SWARM_AIR_SECONDS);
+  expect(game.air).toBe(swarmAir());
   for (const typed of ["peru", "lima", "chile", "Perú"]) {
     game.input = typed;
     pressEnter(game);
@@ -196,7 +196,7 @@ test("a swarm asks for prompts with answers enough, takes many answers, and play
   expect(game.depth).toBe(0);
 
   // Nothing is played back until "Time's up" has stood, and nothing more is taken meanwhile.
-  tick(game, SWARM_AIR_SECONDS);
+  tick(game, swarmAir());
   game.input = "quito";
   pressEnter(game);
   tick(game, SWARM_PAUSE - 0.1);
@@ -219,7 +219,7 @@ test("a swarm asks for prompts with answers enough, takes many answers, and play
   expect(game.results).toEqual([{ answer: "Peru", rarity: 115, correct: true, answers: ["Peru", "Chile"] }]);
 
   // What is still typed as the air runs out is one more answer; a prompt with none right hangs a dead lamp.
-  tick(game, SWARM_AIR_SECONDS - 1);
+  tick(game, swarmAir() - 1);
   game.input = "lima";
   tick(game, 1);
   await Bun.sleep(1);

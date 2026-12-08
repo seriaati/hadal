@@ -43,5 +43,12 @@ export type Signal = { title: string | null; views: number | null; sitelinks: nu
 /** Signals by prompt id, then by answer text. */
 export type Signals = Record<string, Record<string, Signal>>;
 export type Counted = { answer: string; typed: string; judged: string | null; times: number };
-export type Reviewed = { language: string; pack: Pack; signals: Signals | null; counts: Record<string, Counted[]> };
+/** `swarmCounts` are the answers swarms gave to prompts normal play asks too, which never suggest a tier. */
+export type Reviewed = {
+  language: string;
+  pack: Pack;
+  signals: Signals | null;
+  counts: Record<string, Counted[]>;
+  swarmCounts: Record<string, Counted[]>;
+};
 export type ReviewSummary = { language: string; id: string; name: string; prompts: number; plays: Record<Play, number> };

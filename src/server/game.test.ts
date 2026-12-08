@@ -151,6 +151,21 @@ test("a misspelling is refused when it is too far off, too short to be sure of, 
   expect(judge(buildIndex(only("Marten", "Martin")), "p/q", "Martinn")?.answer).toBe("Martin");
 });
 
+test("a Chinese answer typed with the wrong characters for its sound counts, in either script, if only one answer sounds so", () => {
+  const only = (...texts: string[]) =>
+    buildIndex([{ id: "p", name: "P", prompts: [{ id: "q", text: "Q", answers: texts.map((text) => ({ text, tier: "gem" as const })) }] }]);
+  const wrong = { answer: null, rarity: 0 };
+  expect(judge(only("首爾", "東京"), "p/q", "手爾")?.answer).toBe("首爾");
+  expect(judge(only("首爾", "東京"), "p/q", "手尔")?.answer).toBe("首爾");
+  expect(judge(only("重慶", "銀行"), "p/q", "蟲慶")?.answer).toBe("重慶");
+  expect(judge(only("銀行"), "p/q", "音航")?.answer).toBe("銀行");
+  // One character alone, another number of them, or two answers that sound alike are not taken for one.
+  expect(judge(only("梨", "桃子"), "p/q", "李")).toEqual(wrong);
+  expect(judge(only("西安"), "p/q", "先")).toEqual(wrong);
+  expect(judge(only("世紀", "實際"), "p/q", "事跡")).toEqual(wrong);
+  expect(judge(only("首爾"), "p/q", "手")).toEqual(wrong);
+});
+
 test("a right answer with a suit's word in any spelling the pack knows it by unlocks that suit", () => {
   const sea: Pack = {
     id: "sea",

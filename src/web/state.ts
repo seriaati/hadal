@@ -1,10 +1,11 @@
-import { DEFAULT_AIR, DROP_SECONDS, SWARM_MOST, SWARM_PAUSE, SWARM_STEP, playbackSeconds, type Scored, type SwarmAnswer } from "../shared/room";
+import { DROP_SECONDS, defaultAir, SWARM_MOST, SWARM_PAUSE, SWARM_STEP, playbackSeconds, type Scored, type SwarmAnswer } from "../shared/room";
 import { METERS_PER_POINT, type DailyDive, type DailyRecorded, type GamePrompt, type Verdict } from "../shared/types";
+import { currentLanguage } from "./language";
 
 /** Seconds of air the diver has for each prompt. Wrong answers can be retried until it runs out. */
 export const AIR_SECONDS = 18;
 export const CHAOS_AIR_SECONDS = 8;
-export const SWARM_AIR_SECONDS = DEFAULT_AIR.swarm;
+export const swarmAir = () => defaultAir("swarm", currentLanguage());
 export { DROP_SECONDS };
 /** How long a lost chaos dive takes to die, before the end screen. */
 export const LOST_SECONDS = 7.5;
@@ -74,7 +75,7 @@ export function createGame(): Game {
   };
 }
 
-export const fullAir = (game: Game) => (game.swarm ? SWARM_AIR_SECONDS : game.chaos ? CHAOS_AIR_SECONDS : AIR_SECONDS);
+export const fullAir = (game: Game) => (game.swarm ? swarmAir() : game.chaos ? CHAOS_AIR_SECONDS : AIR_SECONDS);
 const swarming = (): Swarming => ({ mine: [], repeated: false, spentAt: null, played: null });
 /** Whether a chaos dive ended because the air ran out. */
 export const lostDive = (game: Game) => game.chaos && game.results.at(-1)?.correct === false;

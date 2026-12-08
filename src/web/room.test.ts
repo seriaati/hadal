@@ -31,7 +31,7 @@ class FakeSocket extends EventTarget {
 const view: RoomView = {
   code: "ACDEF",
   you: 1,
-  players: [{ id: 0, nickname: "ana", suit: 0, ready: false, host: true, muted: false, ghost: false }, { id: 1, nickname: "ben", suit: 1, ready: false, host: false, muted: false, ghost: false }],
+  players: [{ id: 0, nickname: "ana", suit: 0, ready: false, host: true, muted: false, ghost: false, reading: false }, { id: 1, nickname: "ben", suit: 1, ready: false, host: false, muted: false, ghost: false, reading: false }],
   settings: { ...DEFAULT_SETTINGS, builtIn: [] },
   dive: null,
   swarm: null,

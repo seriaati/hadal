@@ -1,3 +1,4 @@
+import type { Language } from "./language";
 import type { GamePrompt, Verdict } from "./types";
 
 /** The divers a room holds, and the ghosts besides them, who only watch every dive. */
@@ -15,6 +16,8 @@ export const AIR_MAX = 60;
 export const SWARM_AIR_MIN = 10;
 export const SWARM_AIR_MAX = 120;
 export const DEFAULT_AIR: Record<Mode, number> = { deepest: 30, longest: 15, chaos: 8, swarm: 30 };
+/** Chinese is typed through an input method, slower than English, so a swarm in it starts with more air. */
+export const defaultAir = (mode: Mode, language: Language): number => (mode === "swarm" && language !== "en" ? 60 : DEFAULT_AIR[mode]);
 /** The least and the most seconds of air a mode may be given. */
 export const airRange = (mode: Mode): [number, number] => (mode === "swarm" ? [SWARM_AIR_MIN, SWARM_AIR_MAX] : [AIR_MIN, AIR_MAX]);
 
@@ -82,8 +85,11 @@ export const SWARM_HOLD = 1.5;
 /** Seconds the playback of a diver with this many right answers takes. */
 export const playbackSeconds = (right: number, lead = SWARM_LEAD) => lead + right * SWARM_STEP + SWARM_HOLD;
 
-/** `muted`: the host has stopped them talking to the room. `ghost`: they take no place among the divers, and only watch the dives. */
-export type RoomPlayer = { id: number; nickname: string; suit: number; ready: boolean; host: boolean; muted: boolean; ghost: boolean };
+/**
+ * `muted`: the host has stopped them talking to the room. `ghost`: they take no place among the divers, and only watch the
+ * dives. `reading`: they are still on the end screen of the last dive.
+ */
+export type RoomPlayer = { id: number; nickname: string; suit: number; ready: boolean; host: boolean; muted: boolean; ghost: boolean; reading: boolean };
 /**
  * A diver of the dive under way: their depth in metres, and the lamps on their line. In "longest" and "chaos" also
  * their hearts, the points in their bar, and whether they are out of the dive (no hearts left).
@@ -187,6 +193,12 @@ export type ClientMessage =
   /** The page's connection closed, and it takes its place in the room back: player `id`, or if the room is gone, as one of these settings. */
   | { type: "back"; code: string; id: number; nickname: string; suit: number; ghost?: boolean; settings: Partial<RoomSettings> }
   | { type: "ready"; ready: boolean }
+  /** Between dives, the player puts on another suit. */
+  | { type: "suit"; suit: number }
+  /** The player closed the end screen of the last dive, and is back in the room. */
+  | { type: "seen" }
+  /** The player changed the game's language. */
+  | { type: "language"; language: Language }
   /** Between dives, the player becomes a ghost, or a diver again if a place is free; with `id`, the host makes that player a ghost. */
   | { type: "ghost"; ghost: boolean; id?: number }
   | { type: "settings"; settings: Partial<RoomSettings> }

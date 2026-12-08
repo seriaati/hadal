@@ -143,12 +143,16 @@ export type Crew = {
   muted?: boolean;
   /** They went out of the room `t` seconds ago. */
   going?: { how: Going; t: number };
+  /** They came back from being a ghost `returning` seconds ago: becoming one, played backwards. */
+  returning?: number;
   /** The crown came to them `t` seconds ago, from the diver named `from`. */
   crowned?: { from: string; t: number };
   /** In a room before a dive: the player's own diver. */
   you?: boolean;
   /** In a room before a dive: how deep they went in the last dive. */
   lastDepth?: number;
+  /** In a room before a dive: they are still on the last dive's end screen. */
+  reading?: boolean;
   /** In a room before a dive: the host called them to get ready `called` seconds ago, and they are still not. */
   called?: number;
   /**
@@ -170,9 +174,9 @@ const SPEECH_FADE = 0.6;
 /** How a diver leaves the sea: out of the room, or into it as a ghost, which is not seen there. */
 export type Going = Gone | "ghost";
 /** How long a diver who went out of the room is seen going, in seconds. */
-export const GOING_SECONDS: Record<Going, number> = { left: 1.4, removed: 1, banned: 2.6, ghost: 1.8 };
+export const GOING_SECONDS: Record<Going, number> = { left: 1.4, removed: 1, banned: 2.6, ghost: 1 };
 /** How long one becoming a ghost takes to turn into one, before they fade away, in seconds. */
-const HAUNT = 0.6;
+const HAUNT = 0.35;
 /** When the line of a banned diver snaps, and how long one removed is jolted before they are yanked up. */
 const SNAP = 0.6;
 const JOLT = 0.25;
@@ -552,17 +556,17 @@ export class Scene {
         const bob = settled && !death?.limp ? Math.round(Math.sin(time * 1.3 + diver.slot * 2)) : 0;
         const place = screenY(rowOf(depth)) + bob - held(game) + staggered(diver.slot);
         // Hauled up, a diver is out of sight once their boots are under the hull, or over the top of the screen.
-        const away = diver.going ? going(diver.going, place + 26 - Math.max(0, screenY(SURFACE_ROW))) : null;
+        const away = diver.going ? going(diver.going, place + 26 - Math.max(0, screenY(SURFACE_ROW))) : diver.returning !== undefined ? going({ how: "ghost", t: GOING_SECONDS.ghost - diver.returning }, 0) : null;
         const x = lineX(diver.slot) + (away?.dx ?? 0);
         const marks = crew ? (this.marks.get(diver.name) ?? this.marks.set(diver.name, new Map()).get(diver.name)!) : this.reached;
         const y = place + (away?.dy ?? 0) + (death?.dy ?? 0);
         // One hauled up into the boat takes their lantern with them.
         const lit = diver.lit && (!death || death.lit) && (!away || (away.lit && y + 17 > screenY(SURFACE_ROW)));
-        return { ...diver, x, y, bob, depth, lit, fade: away?.fade ?? 0, spirit: away?.spirit ?? 0, lamps: hang(marks, diver.lamps ?? [], depth, x) };
+        return { ...diver, x, y, bob, drift: away?.dy ?? 0, depth, lit, fade: away?.fade ?? 0, spirit: away?.spirit ?? 0, lamps: hang(marks, diver.lamps ?? [], depth, x) };
       });
     const lamps = lines.flatMap((line) => line.lamps);
-    // Without the bob, or the top of the dock would bob with the divers.
-    this.floor = Math.max(0, ...lines.map((line) => line.y - line.bob + 34));
+    // Without the bob or the drift of one going, or the top of the dock would move with them.
+    this.floor = Math.max(0, ...lines.map((line) => line.y - line.bob - line.drift + 34));
     const lead = lines.find((line) => line.focus);
     if (lead) this.focus = { x: lead.x + 10, y: lead.y + 12 };
     const sub = vessel(game);
@@ -953,7 +957,8 @@ export class Scene {
       const gone = line.out || (line.dying ?? 0) >= HEART_GONE;
       const tag = line.depthLabel && !gone ? formatMeters(line.depth) : "";
       const left = line.hearts !== undefined && line.dying !== undefined && !gone && Math.floor(line.dying * 8) % 2 === 0 ? line.hearts + 1 : line.hearts;
-      const hearts = gone ? 2 + OUT[0]!.length : left === undefined ? 0 : 2 + heartsWidth(left);
+      // One still on the end screen has dots after their name, which come one by one, as if they were still writing.
+      const hearts = gone ? 2 + OUT[0]!.length : left === undefined ? (line.reading ? 6 : 0) : 2 + heartsWidth(left);
       const crown = line.host || line.muted ? 7 : 0;
       // While the crown flies to them it is not yet on their head; as it lands it glints.
       const flying = !!line.crowned && line.crowned.t < CROWN_SECONDS;
@@ -1007,6 +1012,7 @@ export class Scene {
       frame.emit = 0;
       if (gone) frame.sprite(OUT, end + 2, y);
       else if (left !== undefined) drawHearts(frame, left, end + 2, y);
+      else if (line.reading) for (let i = 0; i < Math.floor(time * 3) % 4; i++) frame.put(end + i * 2, y + 4, 6);
       if (tag) drawText(frame, tiny, tag, at(measure(tiny, tag)), under ? y + 8 : y - 8, 6);
       // Over the highest of their name, their depth and the player's own mark; over the helmet when they are named under the boots.
       anchors.set(line.name, { cx: line.x + 10, y: (under ? line.y : tag ? y - 8 : y) - (line.you && !under ? 6 : 0) - 1, down: false });

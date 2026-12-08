@@ -38,6 +38,11 @@ export class RoomClient {
     return this.retries > 0 || (this.asked !== null && Date.now() - this.asked > SHAKY_AFTER);
   }
 
+  /** Whether a connection is open, or opening: one opened later reads the player's language and sign-in afresh. */
+  get connected(): boolean {
+    return this.socket !== null;
+  }
+
   send(message: ClientMessage) {
     // Whatever is done while the page is away is lost, as it would be in the room.
     if (this.retries) return;

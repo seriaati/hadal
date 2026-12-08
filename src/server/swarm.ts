@@ -13,8 +13,8 @@ export type SwarmSetup = {
   /** Seconds everyone has to answer each prompt. */
   air: number;
   clock: Clock;
-  /** Counts an answer (see `countedInSwarm`). */
-  heard: (promptId: string, typed: string, verdict: Verdict) => void;
+  /** Counts an answer; `apart` when it must not count with normal play's (see `countedInSwarm`). */
+  heard: (promptId: string, typed: string, verdict: Verdict, apart: boolean) => void;
   changed: () => void;
   ended: (finish: Finish[]) => void;
 };
@@ -24,9 +24,10 @@ type Given = { text: string; verdict: Verdict };
 type Diver = { id: number; depth: number; lamps: DiverView["lamps"]; points: number };
 
 /**
- * Whether the answers given to a prompt in a swarm are counted. A player listing all they can think of gives answers
- * normal play's one answer would not, so a prompt both ask keeps the counts of normal play alone. A prompt asked only in
- * swarms has no other counts: its right answers say what swarming players list, and its wrong ones what its list misses.
+ * Whether the answers given to a prompt in a swarm count with the rest. A player listing all they can think of gives
+ * answers normal play's one answer would not, so a prompt both ask keeps the counts of normal play alone and those of
+ * swarms apart, for what its list misses. A prompt asked only in swarms has no other counts: its right answers say what
+ * swarming players list, and its wrong ones what its list misses.
  */
 export const countedInSwarm = (entry: PromptEntry) => !entry.play.includes("normal");
 
@@ -136,7 +137,7 @@ export class Swarm {
     if (given.some(same)) this.again.set(id, { text: typed, count: ++this.agains });
     else {
       this.given.set(id, [...given, { text: typed, verdict }]);
-      if (countedInSwarm(this.setup.index.get(this.prompt.id)!)) this.setup.heard(this.prompt.id, typed, verdict);
+      this.setup.heard(this.prompt.id, typed, verdict, !countedInSwarm(this.setup.index.get(this.prompt.id)!));
     }
     this.setup.changed();
   }

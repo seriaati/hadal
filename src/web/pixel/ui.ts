@@ -175,8 +175,9 @@ const factGap = (part: Summary) => pitch(FONTS.tiny, plain(part.facts.map((fact)
  * lines after it do not jump back and forth. Words at the end are kept under "".
  * Not by the line before: when a block of words and its line go, the words after them would
  * then take the room the block kept.
+ * With `sideways`, a row of suits stays one line, wider than `width`, to be scrolled sideways.
  */
-export function lay(step: Step, width: number, line: number, kept?: Map<string, number>): { placed: Placed[]; height: number } {
+export function lay(step: Step, width: number, line: number, kept?: Map<string, number>, sideways = false): { placed: Placed[]; height: number } {
   const placed: Placed[] = [];
   let y = HEAD + ((line - LINE) >> 1);
   let said = 0;
@@ -195,7 +196,7 @@ export function lay(step: Step, width: number, line: number, kept?: Map<string, 
     if (!words) keep(parts.find(isControl)?.id ?? parts[0]!.kind);
     if (parts.every((part) => part.kind === "suit")) {
       // Each line of the grid is a row of its own to the keys, so Up and Down move between them.
-      const across = Math.max(1, Math.floor(width / CELL_W));
+      const across = sideways ? parts.length : Math.max(1, Math.floor(width / CELL_W));
       parts.forEach((part, i) => placed.push({ part, row: index + Math.floor(i / across) / 100, x: (i % across) * CELL_W, y: y + Math.floor(i / across) * CELL_H, w: CELL_W, h: CELL_H, lines: [] }));
       y += Math.ceil(parts.length / across) * CELL_H;
       return;
@@ -337,6 +338,16 @@ export class Ui {
     for (const control of [this.leave, this.copier]) this.hover(control);
     form.append(this.sizer, this.leave, this.copier);
     form.addEventListener("keydown", (event) => this.key(event));
+    // A mouse wheel only turns up and down, so on a step that only a sideways row overflows it scrolls that row.
+    form.addEventListener(
+      "wheel",
+      (event) => {
+        if (form.scrollHeight > form.clientHeight || form.scrollWidth <= form.clientWidth || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+        form.scrollLeft += event.deltaY;
+        event.preventDefault();
+      },
+      { passive: false },
+    );
     // A browser presses a button as Space comes up; only Enter presses (owner, 2026-11-21).
     form.addEventListener("keyup", (event) => spaceOnControl(event) && event.preventDefault());
     form.addEventListener("submit", (event) => {
@@ -674,8 +685,8 @@ export class Ui {
     // A line is tall enough for a fingertip (40 screen pixels), unless smaller lines spare the step from scrolling.
     const whole = { ...this.step, rows: [...this.step.rows, ...(this.step.foot ?? [])] };
     let line = Math.max(LINE, Math.ceil(40 / scale));
-    let laid = lay(whole, width, line, step.wholeKept);
-    const small = laid.height > bottom - ceiling ? lay(whole, width, LINE, step.wholeKept) : null;
+    let laid = lay(whole, width, line, step.wholeKept, docked);
+    const small = laid.height > bottom - ceiling ? lay(whole, width, LINE, step.wholeKept, docked) : null;
     if (small && small.height <= bottom - ceiling) [laid, line] = [small, LINE];
     // A step that still has to scroll keeps its foot at the bottom, unless that would leave the rows above it too little room.
     let foot: Placed[] = [];
@@ -683,7 +694,7 @@ export class Ui {
     if (this.step.foot?.length && laid.height > bottom - ceiling) {
       const under = lay({ title: "", rows: this.step.foot }, width, line, step.footKept);
       if (bottom - ceiling - INSET - (under.height - HEAD) >= 2 * line) {
-        laid = lay(this.step, width, line, step.kept);
+        laid = lay(this.step, width, line, step.kept, docked);
         foot = under.placed.map((spot) => ({ ...spot, row: spot.row + this.step.rows.length }));
         footHeight = under.height - HEAD;
       }
@@ -699,12 +710,19 @@ export class Ui {
     const where = view(laid.height + footHeight, wish, ceiling, bottom, held ? this.form.scrollTop / scale : 0, held ? { top: held.top, by } : undefined);
     const top = where.top;
     let scroll = where.scroll;
+    const across = Math.max(width, ...laid.placed.map((spot) => spot.x + spot.w));
+    /** The rows too wide for the step, which alone scroll sideways. */
+    const slid = new Set(laid.placed.filter((spot) => spot.x + spot.w > width).map((spot) => spot.row));
+    let side = held ? Math.max(0, Math.min(across - width, this.form.scrollLeft / scale)) : 0;
     const shown = Math.min(laid.height + footHeight, bottom - top);
     /** Where the rows that scroll end, and the foot begins. */
     const fold = top + shown - footHeight;
     // A line given the focus by the keys is brought into view; one the pointer gave it to is in view already.
     if (focused && (id !== this.seen || !held)) {
-      if (active !== this.pointed) scroll = Math.max(focused.y + focused.h - (fold - top), Math.min(scroll, focused.y - INSET));
+      if (active !== this.pointed) {
+        scroll = Math.max(focused.y + focused.h - (fold - top), Math.min(scroll, focused.y - INSET));
+        side = Math.max(focused.x + focused.w - width, Math.min(side, focused.x));
+      }
       this.pointed = null;
     }
     this.seen = id;
@@ -716,8 +734,13 @@ export class Ui {
     const from = wide && !docked ? left - 12 : 0;
     Object.assign(this.form.style, { left: `${from * scale}px`, top: `${(top + INSET) * scale}px`, width: `${(W - from) * scale}px`, height: `${(fold - top - INSET) * scale}px` });
     this.sizer.style.height = `${(laid.height - INSET) * scale}px`;
+    // A row too wide for the step makes the form as much wider, so a finger, a trackpad and Shift with the wheel move it sideways.
+    this.sizer.style.width = across > width ? `${(W - from + across - width) * scale}px` : "";
+    this.form.style.overflowX = across > width ? "auto" : "";
     if (scroll !== this.form.scrollTop / scale) this.form.scrollTop = scroll * scale;
+    if (side !== this.form.scrollLeft / scale) this.form.scrollLeft = side * scale;
     const shift = Math.round(scroll);
+    const sideShift = Math.round(side);
 
     scene.shade = { left: wide && !docked ? left - 12 : -99, top: top - 10, bottom: docked ? H + 99 : top + shown + 10 };
 
@@ -777,16 +800,19 @@ export class Ui {
     }
 
     const spots = [...laid.placed.map((spot) => ({ ...spot, py: top + spot.y - shift, pinned: false })), ...foot.map((spot) => ({ ...spot, py: fold + spot.y - HEAD, pinned: true }))];
-    for (const { part, x, y, w, h, lines, py, pinned } of spots) {
+    for (const { part, row, x, y, w, h, lines, py, pinned } of spots) {
+      const sideways = !pinned && slid.has(row);
       frame.clipTop = pinned ? fold : top + INSET;
       frame.clipBottom = pinned ? bottom : fold;
+      frame.clipLeft = sideways ? left : 0;
+      frame.clipRight = sideways ? left + width : Infinity;
       // The controls of the rows scroll with the form; those of a foot that stays are fixed where they are drawn.
       const place = (control: HTMLElement, x: number, w: number) => {
         control.style.position = pinned ? "fixed" : "";
         if (pinned) cover(control, x, py, w, h);
-        else cover(control, x - from, y - INSET, w, h);
+        else cover(control, x + sideShift - from, y - INSET, w, h);
       };
-      const px = left + x;
+      const px = left + x - (sideways ? sideShift : 0);
       const tx = px + INDENT;
       const ty = py + ((h - 5) >> 1);
       const control = isControl(part) ? this.controls.get(part.id) : undefined;
@@ -976,11 +1002,22 @@ export class Ui {
         say(t().packs.progress(Math.min(part.of, part.done + 1), part.of), tx + count * 6 + 4, pips - 1, 6);
       }
     }
+    frame.clipLeft = 0;
+    frame.clipRight = Infinity;
     if (laid.height > fold - top) {
       const room = fold - top - INSET;
       const thumb = Math.max(4, Math.round((room * room) / (laid.height - INSET)));
       const at = top + INSET + Math.round(((room - thumb) * scroll) / (laid.height - (fold - top)));
       for (let y = top + INSET; y < fold; y++) frame.put(left + width + 3, y, y >= at && y < at + thumb ? 6 : 4);
+    }
+    if (across > width) {
+      // The bar that shows how far a row is scrolled sideways lies under it, and scrolls away with it.
+      frame.clipTop = top + INSET;
+      frame.clipBottom = fold;
+      const y = top - shift + Math.max(...laid.placed.filter((spot) => slid.has(spot.row)).map((spot) => spot.y + spot.h)) - 1;
+      const thumb = Math.max(4, Math.round((width * width) / across));
+      const at = left + Math.round(((width - thumb) * side) / (across - width));
+      for (let x = left; x < left + width; x++) frame.put(x, y, x >= at && x < at + thumb ? 6 : 4);
     }
     frame.clipTop = 0;
     frame.clipBottom = Infinity;

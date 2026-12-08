@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { countAnswer, countsOf } from "./counts";
+import { countAnswer, countsOf, swarmCountsOf } from "./counts";
 import { migrate, sql } from "./db";
 import { OWN } from "./game";
 
@@ -8,6 +8,7 @@ await migrate();
 const PROMPT = `test-${crypto.randomUUID()}/rivers`;
 afterAll(async () => {
   await sql`delete from answer_counts where prompt = ${PROMPT}`;
+  await sql`delete from swarm_counts where prompt = ${PROMPT}`;
 });
 
 test("answers to a built-in prompt are counted however they are written, the most given first", async () => {
@@ -26,4 +27,11 @@ test("nothing is kept of a player's own packs, of an empty answer or of one too 
   await countAnswer(PROMPT, "x".repeat(41), { answer: null, rarity: 0 });
   expect(await countsOf(`${OWN}rivers/africa`)).toEqual([]);
   expect((await countsOf(PROMPT)).map((count) => count.answer)).toEqual(["nile", "thames"]);
+});
+
+test("answers counted apart are kept out of the counts that set tiers", async () => {
+  await countAnswer(PROMPT, "Danube", { answer: null, rarity: 0 }, true);
+  await countAnswer(PROMPT, "danube", { answer: null, rarity: 0 }, true);
+  expect(await swarmCountsOf(PROMPT)).toEqual([{ answer: "danube", typed: "danube", judged: null, times: 2 }]);
+  expect((await countsOf(PROMPT)).map((count) => count.answer)).not.toContain("danube");
 });

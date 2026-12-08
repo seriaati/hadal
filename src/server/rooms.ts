@@ -1,9 +1,9 @@
 import {
-  BAR_FULL, CHAT_EVERY, CHAT_MAX, DEFAULT_AIR, HEARTS, airRange, DEFAULT_SETTINGS, DIVE_PROMPTS, MAX_GHOSTS, MAX_PLAYERS, MODES, ROOM_CODE_LENGTH,
+  BAR_FULL, CHAT_EVERY, CHAT_MAX, HEARTS, airRange, defaultAir, DEFAULT_SETTINGS, DIVE_PROMPTS, MAX_GHOSTS, MAX_PLAYERS, MODES, ROOM_CODE_LENGTH,
   type ClientMessage, type Finish, type Gone, type Hearts, type Mode, type Refusal, type RoomPlayer, type RoomSettings, type RoomView, type ServerMessage,
 } from "../shared/room";
 import { SUITS } from "../shared/suits";
-import type { Language } from "../shared/language";
+import { isLanguage, type Language } from "../shared/language";
 import { NICKNAME, type GamePrompt, type Pack } from "../shared/types";
 import { heard } from "./counts";
 import { listPacks, loadPack } from "./custom";
@@ -102,7 +102,7 @@ async function remembered(member: Member, saved: unknown): Promise<RoomSettings>
   const settings: RoomSettings = { ...DEFAULT_SETTINGS, builtIn: packsIn[member.language] ?? [] };
   if (!saved || typeof saved !== "object") return settings;
   const { mode, air, hearts, builtIn, ownPacks, marketPacks, judging } = saved as Record<string, unknown>;
-  if (MODES.includes(mode as Mode)) Object.assign(settings, { mode, air: DEFAULT_AIR[mode as Mode] });
+  if (MODES.includes(mode as Mode)) Object.assign(settings, { mode, air: defaultAir(mode as Mode, member.language) });
   const [least, most] = airRange(settings.mode);
   if (Number.isInteger(air) && (air as number) >= least && (air as number) <= most) settings.air = air as number;
   if (HEARTS.includes(hearts as Hearts)) settings.hearts = hearts as Hearts;
@@ -139,7 +139,7 @@ function enter(member: Member, message: { nickname: string; suit: number; ghost?
   const ghost = message.ghost === true;
   if (ghost ? room.players.length - diversOf(room).length >= MAX_GHOSTS : diversOf(room).length >= MAX_PLAYERS) return ghost ? "ghosts-full" : "full";
   if (room.players.some((player) => player.nickname === nickname)) return "name-taken";
-  const player: Player = { id: room.nextId++, nickname, suit: message.suit, ready: false, host: !room.players.length, muted: false, ghost, member };
+  const player: Player = { id: room.nextId++, nickname, suit: message.suit, ready: false, host: !room.players.length, muted: false, ghost, reading: false, member };
   room.players.push(player);
   rooms.set(room.code, room);
   places.set(member, room);
@@ -174,7 +174,7 @@ async function change(member: Member, room: Room, changes: Partial<RoomSettings>
   const old = room.settings;
   const settings: RoomSettings = {
     mode: changes.mode ?? old.mode,
-    air: changes.air ?? (changes.mode ? DEFAULT_AIR[changes.mode] : old.air),
+    air: changes.air ?? (changes.mode ? defaultAir(changes.mode, member.language) : old.air),
     hearts: changes.hearts ?? old.hearts,
     builtIn: changes.builtIn ?? old.builtIn,
     ownPacks: changes.ownPacks ?? old.ownPacks,
@@ -225,7 +225,11 @@ async function start(member: Member, room: Room): Promise<Refusal | void> {
   const ended = (divers: Finish[]) => {
     room.dive = null;
     room.last = { mode, divers };
-    for (const player of room.players) player.ready = false;
+    for (const player of room.players) {
+      player.ready = false;
+      // Only a dive with divers in it has an end screen.
+      player.reading = divers.length > 0;
+    }
     tell(room);
   };
   // A swarm is judged by the packs alone.
@@ -304,6 +308,37 @@ function haunt(member: Member, room: Room, ghost: boolean, id?: number): Refusal
   player.ghost = ghost;
   player.ready = false;
   log(room, player, !ghost ? "became a diver" : player === self ? "became a ghost" : "was made a ghost");
+  tell(room);
+}
+
+/** Between dives a player may put on another suit. */
+function dress(member: Member, room: Room, suit: number) {
+  const player = room.players.find((one) => one.member === member)!;
+  if (room.dive || !isSuit(suit) || player.suit === suit) return;
+  player.suit = suit;
+  tell(room);
+}
+
+function seen(member: Member, room: Room) {
+  const player = room.players.find((one) => one.member === member)!;
+  if (!player.reading) return;
+  player.reading = false;
+  tell(room);
+}
+
+/**
+ * The player's language changes. The host can choose only among the built-in packs of their language, so a room of theirs
+ * that plays none of them plays all of them instead, as a new room would.
+ */
+function speak(member: Member, room: Room | undefined, language: unknown) {
+  if (!isLanguage(language)) return;
+  member.language = language;
+  if (!room || room.dive || !isHost(member, room)) return;
+  const theirs = packsIn[language] ?? [];
+  const { builtIn } = room.settings;
+  if (!builtIn.length || builtIn.some((id) => theirs.includes(id))) return;
+  room.settings = { ...room.settings, builtIn: theirs };
+  for (const player of room.players) player.ready = false;
   tell(room);
 }
 
@@ -456,6 +491,7 @@ export async function receive(member: Member, text: string) {
   }
   if (message?.type === "ping") return member.send({ type: "pong" });
   const room = places.get(member);
+  if (message?.type === "language") return speak(member, room, message.language);
   const refuse = (reason: Refusal | void) => reason && member.send({ type: "refused", reason });
   if (message?.type === "create" && !room) {
     const settings = await remembered(member, message.settings);
@@ -472,6 +508,8 @@ export async function receive(member: Member, text: string) {
   else if (message?.type === "remove" && room) remove(member, room, message.id, message.ban === true);
   else if (message?.type === "mute" && room) mute(member, room, message.id, message.muted === true);
   else if (message?.type === "chat" && room) refuse(chat(member, room, message.text));
+  else if (message?.type === "suit" && room) dress(member, room, message.suit);
+  else if (message?.type === "seen" && room) seen(member, room);
   else if (message?.type === "ghost" && room) refuse(haunt(member, room, message.ghost === true, message.id));
   else if ((message?.type === "typing" || message?.type === "answer" || message?.type === "out") && room?.dive) {
     const id = room.players.find((player) => player.member === member)!.id;

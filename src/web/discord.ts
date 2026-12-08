@@ -76,6 +76,8 @@ export type Presence = { details: string; state?: string; party?: { id: string; 
 
 /** The Game SDK's docs give Discord's limit as 5 updates of the presence in 20 seconds. */
 const PRESENCE_EVERY = 4000;
+/** Sent with every update: without it Discord restarts the elapsed timer at each one. Milliseconds, as the gateway's activity timestamps are. */
+const opened = Date.now();
 let wanted: Presence | null = null;
 let sent = "";
 let cooling = false;
@@ -91,7 +93,7 @@ function flush() {
   if (!presenting || !wanted || text === sent) return;
   sent = text;
   cooling = true;
-  const activity = { type: 0, ...wanted };
+  const activity = { type: 0, ...wanted, timestamps: { start: opened } };
   void discord!.then((sdk) => sdk.commands.setActivity({ activity })).catch(() => {});
   setTimeout(() => {
     cooling = false;
