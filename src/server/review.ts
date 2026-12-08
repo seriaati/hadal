@@ -1,7 +1,7 @@
 // The review page of developer mode reads and writes the built-in packs through this.
 import { join } from "node:path";
-import type { Reviewed, ReviewSummary, Signals } from "../shared/review";
-import { countsOf } from "./counts";
+import type { Counted, Reviewed, ReviewSummary, Signals } from "../shared/review";
+import { countsOf, swarmCountsOf } from "./counts";
 import { listSystemPacks, loadSystemPack, saveSystemPack } from "./system";
 
 const CURATION = join(import.meta.dir, "../../curation");
@@ -20,8 +20,9 @@ export async function review(language: string, id: string): Promise<Reviewed | n
   const { pack } = found;
   const file = Bun.file(join(CURATION, `${id}.signals.json`));
   const signals = (await file.exists()) ? ((await file.json()) as Signals) : null;
-  const counts = Object.fromEntries(await Promise.all(pack.prompts.map(async (prompt) => [prompt.id, await countsOf(`${id}/${prompt.id}`)])));
-  return { language: found.language, pack, signals, counts };
+  const byPrompt = async (of: (promptId: string) => Promise<Counted[]>) =>
+    Object.fromEntries(await Promise.all(pack.prompts.map(async (prompt) => [prompt.id, await of(`${id}/${prompt.id}`)])));
+  return { language: found.language, pack, signals, counts: await byPrompt(countsOf), swarmCounts: await byPrompt(swarmCountsOf) };
 }
 
 /** Saves a reviewed pack over the one there. Returns what is wrong with it instead, or null when there is no such pack. */

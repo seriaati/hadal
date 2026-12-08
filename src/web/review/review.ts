@@ -1,4 +1,4 @@
-import { MIN_COUNTED, pyramid, type Reviewed, type ReviewSummary } from "../../shared/review";
+import { MIN_COUNTED, pyramid, type Counted, type Reviewed, type ReviewSummary } from "../../shared/review";
 import { TIERS, type Answer, type Pack, type Prompt, type Tier } from "../../shared/types";
 
 const ORDER = Object.keys(TIERS) as Tier[];
@@ -38,6 +38,16 @@ function apart(a: Tier, b: Tier): number {
 }
 
 const short = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}m` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
+
+/** Normal play's counts and swarms' together, an answer given in both once, the most given first. */
+function together(counts: Counted[], swarmCounts: Counted[]): Counted[] {
+  const byAnswer = new Map<string, Counted>();
+  for (const count of [...counts, ...swarmCounts]) {
+    const seen = byAnswer.get(count.answer);
+    byAnswer.set(count.answer, seen ? { ...seen, times: seen.times + count.times } : count);
+  }
+  return [...byAnswer.values()].sort((a, b) => b.times - a.times);
+}
 
 function drawPrompt(prompt: Prompt, p: number): HTMLElement {
   const counts = reviewed!.counts[prompt.id] ?? [];
@@ -102,7 +112,7 @@ function drawPrompt(prompt: Prompt, p: number): HTMLElement {
   });
   section.append(make("div", { className: "adding" }, adding));
 
-  const unlisted = counts.filter((count) => !count.judged || !texts.has(count.judged));
+  const unlisted = together(counts, reviewed!.swarmCounts[prompt.id] ?? []).filter((count) => !count.judged || !texts.has(count.judged));
   if (unlisted.length) {
     const chips = unlisted.slice(0, 60).map((count) => {
       const allowed = count.judged !== null;
