@@ -4,6 +4,8 @@ import { SUITS } from "../shared/suits";
 import type { Pack, Prompt } from "../shared/types";
 import { accountIdOf, signUp } from "./accounts";
 import { savePack } from "./custom";
+import { addMarketPack, publishPack, unpublishPack } from "./market";
+import { en } from "../shared/words/en";
 import { migrate, sql } from "./db";
 import { saveKey } from "./keys";
 import { channelHasRoom, leave, lost, receive, usePrompts, type Member } from "./rooms";
@@ -307,7 +309,7 @@ test("the host sets how easily new hearts are won, medium at first", async () =>
 
 test("settings that cannot be are refused and change nothing", async () => {
   const { host } = await room();
-  const bad = [{ air: 4 }, { air: 61 }, { air: 20.5 }, { air: "20" }, { mode: "widest" }, { builtIn: false }, { builtIn: "yes" }, { builtIn: ["rivers"] }, { builtIn: [1] }, { builtIn: ["seas", "seas"] }, { ownPacks: "rivers" }, { judging: 1 }, { hearts: "extreme" }, { hearts: 2 }];
+  const bad = [{ air: 4 }, { air: 61 }, { air: 20.5 }, { air: "20" }, { mode: "widest" }, { builtIn: false }, { builtIn: "yes" }, { builtIn: ["rivers"] }, { builtIn: [1] }, { builtIn: ["seas", "seas"] }, { ownPacks: "rivers" }, { marketPacks: "1" }, { judging: 1 }, { hearts: "extreme" }, { hearts: 2 }];
   for (const settings of bad) {
     await say(host, { type: "settings", settings: settings as never });
     expect(host.sent.at(-1)).toEqual({ type: "refused", reason: "bad-settings" });
@@ -341,7 +343,7 @@ test("a new room starts with the settings the host's browser remembers, as far a
   const host = member();
   const settings = { mode: "longest", air: 25, hearts: "hard", builtIn: ["lakes", "rivers", "lakes"], ownPacks: ["mine"], judging: true } as const;
   await say(host, { type: "create", nickname: "host", suit: 0, settings: { ...settings, builtIn: [...settings.builtIn], ownPacks: [...settings.ownPacks] } });
-  expect(seen(host).settings).toEqual({ mode: "longest", air: 25, hearts: "hard", builtIn: ["lakes"], ownPacks: [], judging: false });
+  expect(seen(host).settings).toEqual({ mode: "longest", air: 25, hearts: "hard", builtIn: ["lakes"], ownPacks: [], marketPacks: [], judging: false });
   leave(host);
   const odd = member();
   await say(odd, { type: "create", nickname: "host", suit: 0, settings: { mode: "chaos", air: 99, builtIn: ["gone"] } as never });
@@ -358,6 +360,75 @@ test("a host's remembered packs of their own and judge come back while they stil
   await say(host, { type: "create", nickname: "host", suit: 0, settings: { ownPacks: ["rivers", "gone"], judging: true } });
   expect(seen(host).settings).toMatchObject({ ownPacks: ["rivers"], judging: true });
   leave(host);
+});
+
+/** A pack another account published, added by `host`: its marketplace id, and how its author publishes it again. */
+const published = async (host: string) => {
+  const author = await account();
+  const pack = (text: string) => JSON.stringify({ id: "rivers", name: "Rivers", prompts: [{ id: "africa", text, answers: [{ text: "Nile", tier: "common" }, { text: "Okavango", tier: "gem" }] }] });
+  await savePack(author, pack("Name a river in Africa"));
+  await publishPack(author, "rivers", "en", true, en, null);
+  const [{ id }] = await sql`select id::text from market_packs where account_id = ${author}`;
+  expect(await addMarketPack(host, id)).toEqual([]);
+  const republish = async (text: string) => {
+    await savePack(author, pack(text));
+    await publishPack(author, "rivers", "en", true, en, null);
+  };
+  return { id: id as string, republish, unpublish: () => unpublishPack(author, id) };
+};
+
+test("the host plays marketplace packs they added, and only those", async () => {
+  const id = await account();
+  const market = await published(id);
+  const { host } = await room(id);
+  await say(host, { type: "settings", settings: { builtIn: [], marketPacks: [market.id] } });
+  expect(seen(host).settings).toMatchObject({ builtIn: [], marketPacks: [market.id] });
+  const other = await published(await account());
+  await say(host, { type: "settings", settings: { marketPacks: [market.id, other.id] } });
+  expect(host.sent.at(-1)).toEqual({ type: "refused", reason: "bad-settings" });
+  const guest = await room();
+  await say(guest.host, { type: "settings", settings: { marketPacks: [market.id] } });
+  expect(guest.host.sent.at(-1)).toEqual({ type: "refused", reason: "bad-settings" });
+  leave(host);
+  leave(guest.host);
+});
+
+test("a room plays a marketplace pack as last published, and not once it is taken off", async () => {
+  const id = await account();
+  const market = await published(id);
+  const { host } = await room(id);
+  await say(host, { type: "settings", settings: { builtIn: [], marketPacks: [market.id] } });
+  await say(host, { type: "start" });
+  expect(seen(host).dive!.prompt).toMatchObject({ id: `market:${market.id}/africa`, text: "Name a river in Africa", pack: "Rivers" });
+  await say(host, { type: "end" });
+  await market.republish("Name an African river");
+  await say(host, { type: "start" });
+  expect(seen(host).dive!.prompt.text).toBe("Name an African river");
+  await say(host, { type: "end" });
+  await market.unpublish();
+  await say(host, { type: "start" });
+  expect(host.sent.at(-1)).toEqual({ type: "refused", reason: "no-prompts" });
+  leave(host);
+});
+
+test("a host's remembered marketplace packs come back while they still have them", async () => {
+  const id = await account();
+  const market = await published(id);
+  const host = member(id);
+  await say(host, { type: "create", nickname: "host", suit: 0, settings: { marketPacks: [market.id, "999999999"] } as never });
+  expect(seen(host).settings.marketPacks).toEqual([market.id]);
+  leave(host);
+});
+
+test("the host's marketplace packs go with them when the crown passes", async () => {
+  const id = await account();
+  const market = await published(id);
+  const { host, others: [ben] } = await room(id, "ben");
+  await say(host, { type: "settings", settings: { marketPacks: [market.id] } });
+  await say(host, { type: "host", id: seen(ben!).you });
+  expect(seen(ben!).settings.marketPacks).toEqual([]);
+  leave(host);
+  leave(ben!);
 });
 
 test("the host chooses which built-in packs to play, and may choose none until the dive starts", async () => {

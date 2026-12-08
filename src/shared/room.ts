@@ -22,10 +22,13 @@ export const airRange = (mode: Mode): [number, number] => (mode === "swarm" ? [S
 export type Hearts = "easy" | "medium" | "hard";
 export const HEARTS: Hearts[] = ["easy", "medium", "hard"];
 
-/** `builtIn` and `ownPacks` hold the ids of the built-in packs and of the host's own packs that the prompts come from. */
-export type RoomSettings = { mode: Mode; air: number; hearts: Hearts; builtIn: string[]; ownPacks: string[]; judging: boolean };
+/**
+ * `builtIn`, `ownPacks` and `marketPacks` hold the ids of the built-in packs, of the host's own packs and of the marketplace
+ * packs the host added that the prompts come from.
+ */
+export type RoomSettings = { mode: Mode; air: number; hearts: Hearts; builtIn: string[]; ownPacks: string[]; marketPacks: string[]; judging: boolean };
 /** A new room plays every built-in pack, which only the server knows. */
-export const DEFAULT_SETTINGS: Omit<RoomSettings, "builtIn"> = { mode: "deepest", air: DEFAULT_AIR.deepest, hearts: "medium", ownPacks: [], judging: false };
+export const DEFAULT_SETTINGS: Omit<RoomSettings, "builtIn"> = { mode: "deepest", air: DEFAULT_AIR.deepest, hearts: "medium", ownPacks: [], marketPacks: [], judging: false };
 
 /**
  * The most characters a chat message may have (with its speaker's name, two lines over the boat on a phone, all the room

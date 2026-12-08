@@ -9,6 +9,8 @@ export type PromptIndex = Map<string, PromptEntry>;
 const simplified = Converter({ from: "t", to: "cn" });
 /** Starts the prompt ids of a player's own pack. No built-in pack's id can hold a colon. */
 export const OWN = "own:";
+/** Starts the prompt ids of a marketplace pack, which follow with its marketplace id, not its author's pack id. */
+export const MARKET = "market:";
 
 /**
  * Reduce an answer to a comparison key: no case, accents, punctuation, spaces or leading "the",

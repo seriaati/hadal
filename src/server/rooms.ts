@@ -8,9 +8,10 @@ import { NICKNAME, type GamePrompt, type Pack } from "../shared/types";
 import { heard } from "./counts";
 import { listPacks, loadPack } from "./custom";
 import { Dive, enoughFor, realClock, type Clock } from "./dive";
-import { OWN, buildIndex, pickPrompts, playable, shuffle, type PromptIndex } from "./game";
+import { MARKET, OWN, buildIndex, pickPrompts, playable, shuffle, type PromptIndex } from "./game";
 import { loadKey } from "./keys";
 import { judgeLive } from "./live";
+import { addedMarketIds, loadAddedPacks } from "./market";
 import { Swarm } from "./swarm";
 
 /**
@@ -100,7 +101,7 @@ function tell(room: Room) {
 async function remembered(member: Member, saved: unknown): Promise<RoomSettings> {
   const settings: RoomSettings = { ...DEFAULT_SETTINGS, builtIn: packsIn[member.language] ?? [] };
   if (!saved || typeof saved !== "object") return settings;
-  const { mode, air, hearts, builtIn, ownPacks, judging } = saved as Record<string, unknown>;
+  const { mode, air, hearts, builtIn, ownPacks, marketPacks, judging } = saved as Record<string, unknown>;
   if (MODES.includes(mode as Mode)) Object.assign(settings, { mode, air: DEFAULT_AIR[mode as Mode] });
   const [least, most] = airRange(settings.mode);
   if (Number.isInteger(air) && (air as number) >= least && (air as number) <= most) settings.air = air as number;
@@ -112,6 +113,10 @@ async function remembered(member: Member, saved: unknown): Promise<RoomSettings>
   if (Array.isArray(ownPacks) && ownPacks.length) {
     const own = new Set((await listPacks(accountId)).map((pack) => pack.id));
     settings.ownPacks = [...new Set(ownPacks)].filter((id) => own.has(id));
+  }
+  if (Array.isArray(marketPacks) && marketPacks.length) {
+    const added = new Set(await addedMarketIds(accountId));
+    settings.marketPacks = [...new Set(marketPacks)].filter((id) => added.has(id));
   }
   if (judging === true) settings.judging = await keyed(accountId);
   return settings;
@@ -142,11 +147,15 @@ function enter(member: Member, message: { nickname: string; suit: number; ghost?
   tell(room);
 }
 
-/** Whether the host may make these changes: only packs of their own, and judging only with a key of theirs to pay for it. */
+/** Whether the host may make these changes: only packs of their own or that they added, and judging only with a key of theirs to pay for it. */
 async function allowed(accountId: string | null, changes: Partial<RoomSettings>): Promise<boolean> {
   if (Array.isArray(changes.ownPacks) && changes.ownPacks.length) {
     const own = new Set(accountId ? (await listPacks(accountId)).map((pack) => pack.id) : []);
     if (!changes.ownPacks.every((id) => own.has(id))) return false;
+  }
+  if (Array.isArray(changes.marketPacks) && changes.marketPacks.length) {
+    const added = new Set(accountId ? await addedMarketIds(accountId) : []);
+    if (!changes.marketPacks.every((id) => added.has(id))) return false;
   }
   if (changes.judging) return !!accountId && (await keyed(accountId));
   return true;
@@ -169,13 +178,15 @@ async function change(member: Member, room: Room, changes: Partial<RoomSettings>
     hearts: changes.hearts ?? old.hearts,
     builtIn: changes.builtIn ?? old.builtIn,
     ownPacks: changes.ownPacks ?? old.ownPacks,
+    marketPacks: changes.marketPacks ?? old.marketPacks,
     judging: changes.judging ?? old.judging,
   };
   const sound =
     MODES.includes(settings.mode) && Number.isInteger(settings.air) && settings.air >= airRange(settings.mode)[0] && settings.air <= airRange(settings.mode)[1] &&
     HEARTS.includes(settings.hearts) && typeof settings.judging === "boolean" &&
     Array.isArray(settings.builtIn) && new Set(settings.builtIn).size === settings.builtIn.length && settings.builtIn.every((id) => builtInPacks.includes(id)) &&
-    Array.isArray(settings.ownPacks) && new Set(settings.ownPacks).size === settings.ownPacks.length;
+    Array.isArray(settings.ownPacks) && new Set(settings.ownPacks).size === settings.ownPacks.length &&
+    Array.isArray(settings.marketPacks) && new Set(settings.marketPacks).size === settings.marketPacks.length;
   if (!sound) return "bad-settings";
   room.settings = settings;
   // Whoever was ready had agreed to the settings as they were.
@@ -184,7 +195,8 @@ async function change(member: Member, room: Room, changes: Partial<RoomSettings>
 }
 
 /**
- * A pack of the host's that is gone by now is left out, and without a key any more the answers are judged only by the
+ * Marketplace packs are played as last published, so a room plays an update from its next dive. A pack of the host's,
+ * or one taken off the marketplace, that is gone by now is left out, and without a key any more the answers are judged only by the
  * pack and kept rulings.
  */
 async function start(member: Member, room: Room): Promise<Refusal | void> {
@@ -196,13 +208,15 @@ async function start(member: Member, room: Room): Promise<Refusal | void> {
     return;
   }
   // A room may be set up with no pack while the host chooses, but not dive without one.
-  if (!room.settings.builtIn.length && !room.settings.ownPacks.length) return "no-packs";
+  if (!room.settings.builtIn.length && !room.settings.ownPacks.length && !room.settings.marketPacks.length) return "no-packs";
   const { accountId } = member;
   const own = accountId ? (await Promise.all(room.settings.ownPacks.map((id) => loadPack(accountId, id)))).filter((pack) => pack !== null) : [];
+  const market = accountId ? await loadAddedPacks(accountId, room.settings.marketPacks) : [];
   const judgeAs = accountId && room.settings.judging && (await keyed(accountId)) ? accountId : null;
   if (places.get(member) !== room || room.dive) return;
-  room.settings = { ...room.settings, ownPacks: own.map((pack) => pack.id), judging: judgeAs !== null };
-  const chosen = new Map([...[...builtIn].filter(([id]) => room.settings.builtIn.includes(packOf(id))), ...buildIndex(own, OWN)]);
+  const stillThere = new Set(market.map((pack) => pack.id));
+  room.settings = { ...room.settings, ownPacks: own.map((pack) => pack.id), marketPacks: room.settings.marketPacks.filter((id) => stillThere.has(id)), judging: judgeAs !== null };
+  const chosen = new Map([...[...builtIn].filter(([id]) => room.settings.builtIn.includes(packOf(id))), ...buildIndex(own, OWN), ...buildIndex(market, MARKET)]);
   const { mode } = room.settings;
   const index = mode === "swarm" ? playable(chosen, "swarm") : enoughFor(playable(chosen, "normal"), diversOf(room).length);
   if (!index.size) return "no-prompts";
@@ -255,16 +269,16 @@ function unasked(room: Room, index: PromptIndex, count: number): GamePrompt[] {
 }
 
 /**
- * The crown passes to `player`, who may talk again if they were muted. The packs of the host's own and their judge go
+ * The crown passes to `player`, who may talk again if they were muted. The host's own packs, those they added and their judge go
  * with the old host, and without them whoever was ready had agreed to other settings.
  */
 function pass(room: Room, player: Player) {
   for (const one of room.players) one.host = one === player;
   player.ready = false;
   player.muted = false;
-  const { ownPacks, judging } = room.settings;
-  if (ownPacks.length || judging) {
-    room.settings = { ...room.settings, ownPacks: [], judging: false };
+  const { ownPacks, marketPacks, judging } = room.settings;
+  if (ownPacks.length || marketPacks.length || judging) {
+    room.settings = { ...room.settings, ownPacks: [], marketPacks: [], judging: false };
     for (const one of room.players) one.ready = false;
   }
 }
