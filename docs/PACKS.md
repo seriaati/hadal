@@ -144,9 +144,11 @@ Wikipedia and suggests tiers from how often its article is read. Use it as a che
   article at all is likely rare for Chinese players.
 
 The best data is the players' own. The game counts every answer typed to a built-in prompt, right
-or wrong (`answer_counts`), except in swarms, where only the answers to swarm-only prompts are
-counted: there they measure what players list, not what they say first. The review page shows those counts, the answers players typed that
-the pack does not list, and tiers the counts disagree with.
+or wrong (`answer_counts`). In swarms players list what they know rather than say what comes first,
+so there only the answers to swarm-only prompts count with the rest; a swarm's answers to a prompt
+normal play asks too are kept apart (`swarm_counts`) and never suggest a tier. The review page shows
+those counts, the answers players typed that the pack does not list (swarms' included), and tiers
+the counts disagree with.
 
 ## How a built-in pack is made
 

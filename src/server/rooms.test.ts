@@ -50,6 +50,7 @@ afterAll(async () => {
   await sql`delete from accounts where username in ${sql(made)}`;
   // The answers given in these rooms are counted like any others, under the test packs' ids.
   await sql`delete from answer_counts where split_part(prompt, '/', 1) in ('hu', 'lakes', 'seas', 'desserts')`;
+  await sql`delete from swarm_counts where split_part(prompt, '/', 1) in ('hu', 'lakes', 'seas', 'desserts')`;
 });
 
 test("a new room plays the built-in packs of its host's language", async () => {
@@ -831,7 +832,7 @@ test("a prompt asked only in swarms is not asked in a dive of another mode", asy
   leave(host);
 });
 
-test("in a swarm each player is sent only their own answers, chat may name no answer, and nothing is counted", async () => {
+test("in a swarm each player is sent only their own answers, chat may name no answer, and answers are counted apart", async () => {
   usePrompts(inEnglish([{ id: "desserts", name: "Desserts", prompts: [dessert] }]));
   const { host, others } = await room(null, "ben", "cal");
   const [ben, cal] = others as [Fake, Fake];
@@ -856,6 +857,8 @@ test("in a swarm each player is sent only their own answers, chat may name no an
   expect(said(host, "go go go")).toBe(true);
   await Bun.sleep(50);
   expect([...(await sql`select 1 from answer_counts where split_part(prompt, '/', 1) = 'desserts'`)]).toEqual([]);
+  const apart = await sql`select answer, judged from swarm_counts where split_part(prompt, '/', 1) = 'desserts' order by answer`;
+  expect([...apart]).toEqual([{ answer: "cake", judged: "Cake" }, { answer: "custard", judged: null }, { answer: "pavlova", judged: "Pavlova" }]);
   leave(host);
   leave(ben);
   leave(cal);
