@@ -7,8 +7,9 @@ import type { Part, Step, Ui } from "./ui";
 /**
  * The packs to choose from, those chosen, and how a change is made: the same in a room's set-up and in a custom dive.
  * `play` is the kind of play the packs are chosen for, when it is known (a room's mode), so their prompts are counted for it.
+ * `market` are the marketplace packs the player added, offered only in a room.
  */
-export type PackChoice = { builtIn: PackSummary[]; own: PackSummary[]; chosen: Chosen; signedIn: boolean; play?: Play; choose: (changes: Partial<Chosen>) => void };
+export type PackChoice = { builtIn: PackSummary[]; own: PackSummary[]; market?: PackSummary[]; chosen: Chosen; signedIn: boolean; play?: Play; choose: (changes: Partial<Chosen>) => void };
 
 /** A pack's line says how many prompts it has for the play chosen for, or for each kind when that is not known yet. */
 function counted(packs: PackSummary[], play: Play | undefined, on: boolean): string {
@@ -17,7 +18,7 @@ function counted(packs: PackSummary[], play: Play | undefined, on: boolean): str
   return `${t().rooms.prompts(plays, play)} · ${on ? t().rooms.on : t().rooms.off}`;
 }
 
-export function packRows({ builtIn, own, chosen, signedIn, play, choose }: PackChoice, openBuiltIn: () => void): Part[] {
+export function packRows({ builtIn, own, market = [], chosen, signedIn, play, choose }: PackChoice, openBuiltIn: () => void): Part[] {
   const words = t().rooms;
   const built = chosen.builtIn.length;
   const all = builtIn.length;
@@ -42,6 +43,18 @@ export function packRows({ builtIn, own, chosen, signedIn, play, choose }: PackC
         value: counted([pack], play, on),
         on,
         press: () => choose({ own: on ? chosen.own.filter((id) => id !== pack.id) : [...chosen.own, pack.id] }),
+      };
+    }),
+    ...market.map((pack): Part => {
+      const ids = chosen.market ?? [];
+      const on = ids.includes(pack.id);
+      return {
+        kind: "press",
+        id: `market:${pack.id}`,
+        label: t().market.community(pack.name),
+        value: counted([pack], play, on),
+        on,
+        press: () => choose({ market: on ? ids.filter((id) => id !== pack.id) : [...ids, pack.id] }),
       };
     }),
     ...(signedIn ? [] : [{ kind: "note", text: words.signInForOwn } as Part]),

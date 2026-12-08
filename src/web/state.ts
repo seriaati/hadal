@@ -94,8 +94,8 @@ function finish(game: Game, result: Result) {
   enter(game, "verdict");
 }
 
-/** The ids of the built-in packs and of the player's own packs a dive draws from. */
-export type Chosen = { builtIn: string[]; own: string[] };
+/** The ids of the built-in packs and of the player's own packs a dive draws from; `market` only in a room, as marketplace packs are not played alone. */
+export type Chosen = { builtIn: string[]; own: string[]; market?: string[] };
 
 /** Without `packs`, the dive draws from the built-in packs of the player's language. Says whether the dive began. */
 export async function start(game: Game, packs?: Chosen, kind: Kind = "descend"): Promise<boolean> {

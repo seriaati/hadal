@@ -1,9 +1,11 @@
 import { estimate } from "../../shared/cost";
+import { LANGUAGES, wordsIn, type Language } from "../../shared/language";
 import { MAX_INSTRUCTIONS_LENGTH, MAX_NAME_LENGTH, MAX_PACK_BYTES, MAX_TOPIC_LENGTH, WRITTEN_PROMPTS, type OwnPackSummary, type Writing, type WriteOrder } from "../../shared/types";
-import { t } from "../language";
+import { currentLanguage, t } from "../language";
 import type { Sound } from "../sound";
 import type { AccountPanel } from "./account";
 import { FONTS, plain, wrap } from "./font";
+import { MarketPanel } from "./market";
 import type { Part, Step, Ui } from "./ui";
 
 /** As many lines about a refused file as fit on the shortest screen, wrapped as in the narrowest column. */
@@ -52,13 +54,20 @@ export class PacksPanel {
   private search = false;
   /** Why the last pack was not written. */
   private unwritten = "";
+  private market: MarketPanel;
+  /** What the pack being published is published as: chosen on the step that says what publishing means. */
+  private publishing: { language: Language; downloadable: boolean } = { language: "en", downloadable: true };
+  /** Why the last publishing failed: what was tried, then why. */
+  private unpublished: string[] = [];
 
   constructor(
     private ui: Ui,
     private account: AccountPanel,
     private sound: Sound,
     private dive: (pack: string) => void,
-  ) {}
+  ) {
+    this.market = new MarketPanel(ui, () => this.loadPacks(), () => !!this.account.account?.admin);
+  }
 
   show() {
     void this.load();
@@ -68,10 +77,11 @@ export class PacksPanel {
   async load() {
     if (!this.account.account) {
       this.packs = [];
+      this.market.forget();
       this.forget();
       return;
     }
-    await this.loadPacks();
+    await Promise.all([this.loadPacks(), this.market.loadAdded()]);
     await this.look();
   }
 
@@ -146,16 +156,20 @@ export class PacksPanel {
         },
       }),
     );
+    const added = this.market.added.map(
+      (pack): Part => ({ kind: "press", id: `market:${pack.id}`, label: t().market.community(pack.name), press: () => this.market.open(pack) }),
+    );
     return {
       title: words.title,
       busy: this.busy,
-      rows: rows.length ? rows : [{ kind: "note", text: words.none }],
+      rows: rows.length || added.length ? [...rows, ...added] : [{ kind: "note", text: words.none }],
       foot: [
         { kind: "gap" },
         [
           { kind: "press", id: "add", label: words.add, file: ([file]) => void this.add(file!) },
           { kind: "press", id: "write", label: words.write, press: () => this.ui.go(this.write) },
         ],
+        { kind: "press", id: "market", label: t().market.browse, press: () => this.market.show() },
       ],
     };
   };
@@ -169,7 +183,14 @@ export class PacksPanel {
       busy: this.busy,
       rows: [
         { kind: "summary", facts: [{ text: words.prompts(pack.prompts) }, { text: words.normal(pack.plays.normal) }, { text: words.swarm(pack.plays.swarm) }] },
-        { kind: "summary", facts: [{ text: words.created(new Date(pack.created)) }, { text: words.updated(new Date(pack.updated)) }] },
+        {
+          kind: "summary",
+          facts: [
+            { text: words.created(new Date(pack.created)) },
+            { text: words.updated(new Date(pack.updated)) },
+            ...(pack.market ? [{ text: t().market.published(new Date(pack.market.published)) }] : []),
+          ],
+        },
         { kind: "gap" },
         {
           kind: "action",
@@ -194,6 +215,30 @@ export class PacksPanel {
         },
         {
           kind: "press",
+          id: "publish",
+          label: pack.market ? t().market.publishAgain : t().market.publish,
+          says: t().market.publishPack(pack.name),
+          press: () => {
+            this.publishing = pack.market ? { language: pack.market.language, downloadable: pack.market.downloadable } : { language: currentLanguage(), downloadable: true };
+            this.unpublished = [];
+            this.ui.go(this.publish, "publish:language");
+          },
+        },
+        ...(pack.market
+          ? [
+              {
+                kind: "press",
+                id: "unpublish",
+                label: this.doomed === `market:${pack.id}` ? words.sure : t().market.unpublish,
+                says: t().market.unpublishPack(pack.name),
+                danger: this.doomed === `market:${pack.id}`,
+                press: () => void this.unpublish(pack),
+                left: () => (this.doomed = ""),
+              } as Part,
+            ]
+          : []),
+        {
+          kind: "press",
           id: "download",
           label: words.download,
           says: words.downloadPack(pack.name),
@@ -208,6 +253,42 @@ export class PacksPanel {
           press: () => void this.remove(pack),
           left: () => (this.doomed = ""),
         },
+      ],
+    };
+  };
+
+  /** What publishing means, said before the uploader agrees to it, and the choices it is published with. */
+  private publish = (): Step => {
+    const words = t().market;
+    const pack = this.packs.find((one) => one.id === this.opened);
+    if (!pack) return { title: words.publish, rows: [] };
+    const { language, downloadable } = this.publishing;
+    const shiftLanguage = (way: -1 | 1) => {
+      this.publishing.language = LANGUAGES[(LANGUAGES.indexOf(language) + way + LANGUAGES.length) % LANGUAGES.length]!;
+    };
+    return {
+      title: pack.market ? words.publishAgain : words.publish,
+      busy: this.busy,
+      rows: [
+        { kind: "press", id: "publish:language", label: words.language, value: wordsIn(language).name, press: () => shiftLanguage(1), shift: shiftLanguage },
+        {
+          kind: "press",
+          id: "publish:downloads",
+          label: words.downloads,
+          value: downloadable ? t().rooms.on : t().rooms.off,
+          on: downloadable,
+          press: () => (this.publishing.downloadable = !downloadable),
+        },
+        { kind: "gap" },
+        { kind: "note", text: words.seen },
+        ...(downloadable ? [{ kind: "note", text: words.downloadable } as Part, { kind: "note", text: words.kept } as Part] : []),
+        { kind: "note", text: words.unpublished },
+        { kind: "note", text: words.again },
+      ],
+      foot: [
+        { kind: "gap" },
+        { kind: "action", id: "publish:send", label: pack.market ? words.publishAgain : words.publish, says: words.publishPack(pack.name), press: () => void this.sendPublish(pack) },
+        ...this.unpublished.map((text, i): Part => ({ kind: "note", text, bad: i === 0 })),
       ],
     };
   };
@@ -357,6 +438,33 @@ export class PacksPanel {
     // The focus goes to what took the pack's place.
     const next = this.packs[Math.min(at, this.packs.length - 1)];
     this.ui.focus(next ? `pack:${next.id}` : "add");
+  }
+
+  private async sendPublish(pack: OwnPackSummary) {
+    this.busy = true;
+    this.unpublished = [];
+    let problems: string[] = [];
+    try {
+      const res = await fetch(`/api/packs/${pack.id}/published`, { method: "PUT", body: JSON.stringify(this.publishing) });
+      if (!res.ok) problems = res.status === 400 ? ((await res.json()) as { problems: string[] }).problems : [t().noAnswer];
+    } catch {
+      problems = [t().noAnswer];
+    }
+    await this.loadPacks();
+    this.busy = false;
+    if (problems.length) return void (this.unpublished = [t().market.notPublished(pack.name), ...problems]);
+    if (this.ui.top === this.publish) this.ui.back();
+  }
+
+  /** Unpublishing asks first: the second press in a row is the one that unpublishes. */
+  private async unpublish(pack: OwnPackSummary) {
+    if (!pack.market) return;
+    if (this.doomed !== `market:${pack.id}`) return void (this.doomed = `market:${pack.id}`);
+    this.busy = true;
+    await fetch(`/api/market/${pack.market.id}`, { method: "DELETE" }).catch(() => {});
+    await Promise.all([this.loadPacks(), this.market.loadAdded()]);
+    this.busy = false;
+    this.ui.focus("publish");
   }
 
   /** The writing goes on at the server, even if the game is closed. */

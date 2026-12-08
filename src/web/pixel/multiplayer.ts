@@ -79,8 +79,9 @@ function rememberedSettings(): Partial<RoomSettings> | undefined {
 }
 
 /** Which packs a room plays, out of `all` built-in ones: in a few words for the host's set-up, or in full for the others. */
-function packsOf({ builtIn: { length: built }, ownPacks: { length: own } }: RoomSettings, all: number, full: boolean): string {
+function packsOf({ builtIn: { length: built }, ownPacks, marketPacks }: RoomSettings, all: number, full: boolean): string {
   const some = built && built === all ? "all" : built;
+  const own = ownPacks.length + marketPacks.length;
   return full ? t().rooms.packsFull(some, own) : t().rooms.packsShort(some, own);
 }
 
@@ -108,6 +109,8 @@ export class MultiplayerPanel {
   private changed: { keys: (keyof RoomSettings)[]; at: number } | null = null;
   private pinged = -Infinity;
   private packs: PackSummary[] = [];
+  /** The marketplace packs the player added, which a host may play. */
+  private market: PackSummary[] = [];
   private builtIn: PackSummary[] = [];
   private copiedAt = -Infinity;
   /** The code of the room whose link opened the game, until it is joined. */
@@ -802,7 +805,7 @@ export class MultiplayerPanel {
       { text: words.modes[mode][0], hot: hot("mode") },
       { text: words.air(air), hot: hot("air") },
       { text: mode === "longest" ? words.newHearts(words.hearts[hearts]) : "", hot: hot("hearts") },
-      { text: packsOf(view.settings, this.builtIn.length, true), hot: hot("builtIn", "ownPacks") },
+      { text: packsOf(view.settings, this.builtIn.length, true), hot: hot("builtIn", "ownPacks", "marketPacks") },
       { text: judging && mode !== "swarm" ? words.liveJudging : "", hot: hot("judging") },
     ].filter((fact) => fact.text);
     const rows: Part[] = [
@@ -898,7 +901,10 @@ export class MultiplayerPanel {
           label: words.packs,
           value: packsOf(settings, this.builtIn.length, false),
           press: () => {
-            if (this.account.account) void fetch("/api/packs").then(async (res) => res.ok && (this.packs = (await res.json()) as PackSummary[]));
+            if (this.account.account) {
+              void fetch("/api/packs").then(async (res) => res.ok && (this.packs = (await res.json()) as PackSummary[]));
+              void fetch("/api/market?added=1").then(async (res) => res.ok && (this.market = (await res.json()) as PackSummary[]));
+            }
             this.open(this.packsStep);
           },
         },
@@ -942,10 +948,11 @@ export class MultiplayerPanel {
     return {
       builtIn: this.builtIn,
       own: this.packs,
-      chosen: { builtIn: settings.builtIn, own: settings.ownPacks },
+      market: this.market,
+      chosen: { builtIn: settings.builtIn, own: settings.ownPacks, market: settings.marketPacks },
       signedIn: !!this.account.account,
       play: settings.mode === "swarm" ? "swarm" : "normal",
-      choose: ({ builtIn, own }) => this.change({ builtIn, ownPacks: own }),
+      choose: ({ builtIn, own, market }) => this.change({ builtIn, ownPacks: own, marketPacks: market }),
     };
   }
 
