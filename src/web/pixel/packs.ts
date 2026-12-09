@@ -193,7 +193,7 @@ export class PacksPanel {
         },
         { kind: "gap" },
         {
-          kind: "action",
+          kind: "press",
           id: "dive",
           label: words.dive,
           says: words.diveIn(pack.name),
@@ -202,7 +202,6 @@ export class PacksPanel {
             this.dive(pack.id);
           },
         },
-        { kind: "gap" },
         {
           kind: "press",
           id: "rename",
