@@ -20,7 +20,7 @@ import { OWN, buildIndex, countPlays, judge, nearestAnswer, pickPrompts, playabl
 import { resumeWritings, run, stopWriting, writePack, writingOf } from "./generate";
 import { removeKey, saveKey } from "./keys";
 import { judgeLive } from "./live";
-import { addMarketPack, dropMarketPack, listMarket, loadMarketPack, publishPack, takeDown, unpublishPack } from "./market";
+import { addMarketPack, dropMarketPack, listMarket, publishPack, takeDown, unpublishPack } from "./market";
 import { formatPack } from "./packs";
 import { review, reviewList, saveReviewed } from "./review";
 import { channelHasRoom, lost, receive, usePrompts, type Member } from "./rooms";
@@ -439,13 +439,13 @@ const server = Bun.serve({
       PATCH: (req) => packs(req, async (accountId) => renamePack(accountId, req.params.id, String(((await req.json()) as { name: unknown }).name ?? ""), wordsOf(req))),
       DELETE: (req) => packs(req, (accountId) => removePack(accountId, req.params.id)),
     },
-    // PUT publishes the pack as it now stands, or publishes it again; the uploader chose `downloadable` on the consent screen.
+    // PUT publishes the pack as it now stands, or publishes it again.
     "/api/packs/:id/published": {
       PUT: (req) =>
         signedIn(req, async (accountId) => {
-          const { language, downloadable } = (await req.json()) as { language: unknown; downloadable: unknown };
-          if (!isLanguage(language) || typeof downloadable !== "boolean") return new Response("Bad language or downloadable", { status: 400 });
-          const problems = await publishPack(accountId, req.params.id, language, downloadable, wordsOf(req));
+          const { language } = (await req.json()) as { language: unknown };
+          if (!isLanguage(language)) return new Response("Bad language", { status: 400 });
+          const problems = await publishPack(accountId, req.params.id, language, wordsOf(req));
           if (!problems) return new Response("Unknown pack", { status: 404 });
           return problems.length ? Response.json({ problems }, { status: 400 }) : new Response(null, { status: 204 });
         }),
@@ -461,21 +461,13 @@ const server = Bun.serve({
         return Response.json(await listMarket(viewer, { language: isLanguage(language) ? language : null, sort, search, added: query.get("added") === "1" }));
       },
     },
-    // GET is a download: only of a pack its uploader let be downloaded, unless it is the player's own. DELETE unpublishes the player's own.
+    // Unpublishes the player's own. There is no GET: a marketplace pack is never sent to a player, whose answers it would show.
     "/api/market/:id": {
       DELETE: (req) =>
         signedIn(req, async (accountId) => {
           await unpublishPack(accountId, req.params.id);
           return new Response(null, { status: 204 });
         }),
-      GET: async (req) => {
-        const found = await loadMarketPack(req.params.id);
-        if (!found) return new Response("Unknown pack", { status: 404 });
-        if (!found.downloadable && found.accountId !== (await accountIdOf(req.cookies.get(SESSION)))) return new Response("Not downloadable", { status: 403 });
-        return new Response(JSON.stringify(found.pack, null, 2), {
-          headers: { "content-type": "application/json", "content-disposition": `attachment; filename="${found.pack.id}.json"` },
-        });
-      },
     },
     "/api/market/:id/added": {
       PUT: (req) =>

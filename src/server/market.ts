@@ -15,16 +15,16 @@ export const isMarketId = (id: string) => /^\d{1,18}$/.test(id);
  * Copies the account's own pack to the marketplace as it now stands, in place of what was published of it before, once
  * `moderate` lets it: the problems if not, null if the account has no such pack. `review` stands in for Claude in the tests.
  */
-export async function publishPack(accountId: string, packId: string, language: Language, downloadable: boolean, words: Words = en, review?: Review | null): Promise<string[] | null> {
+export async function publishPack(accountId: string, packId: string, language: Language, words: Words = en, review?: Review | null): Promise<string[] | null> {
   const pack = await loadPack(accountId, packId);
   if (!pack) return null;
   const problems = await moderate(pack, words, review);
   if (problems.length) return problems;
   await sql`
-    insert into market_packs (account_id, pack_id, language, data, downloadable)
-    values (${accountId}, ${packId}, ${language}, ${pack}, ${downloadable})
+    insert into market_packs (account_id, pack_id, language, data)
+    values (${accountId}, ${packId}, ${language}, ${pack})
     on conflict (account_id, pack_id) do update
-      set language = excluded.language, data = excluded.data, downloadable = excluded.downloadable, published_at = now()`;
+      set language = excluded.language, data = excluded.data, published_at = now()`;
   return [];
 }
 
@@ -48,11 +48,11 @@ export type MarketQuery = { language: Language | null; sort: MarketSort; search:
  */
 export async function listMarket(viewer: string | null, { language, sort, search, added }: MarketQuery): Promise<MarketPackSummary[]> {
   const pattern = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
-  type Row = PromptRow & { author: string; language: Language; downloadable: boolean; adds: number; added: boolean; mine: boolean; published_at: Date };
+  type Row = PromptRow & { author: string; language: Language; adds: number; added: boolean; mine: boolean; published_at: Date };
   // The packs are chosen and ordered first, so that the limit counts packs and not their prompts.
   const rows = await sql`
     with chosen as (
-      select m.id, m.data, m.language, m.downloadable, m.published_at, a.username as author,
+      select m.id, m.data, m.language, m.published_at, a.username as author,
         (select count(*)::int from market_adds where market_id = m.id) as adds,
         exists (select from market_adds where market_id = m.id and account_id = ${viewer}) as added,
         coalesce(m.account_id = ${viewer}, false) as mine
@@ -64,17 +64,17 @@ export async function listMarket(viewer: string | null, { language, sort, search
       from chosen where not ${added} or added
       order by place limit ${MARKET_LISTED}
     )
-    select listed.id::text as id, data->>'name' as name, author, language, downloadable, adds, added, mine, published_at, ${PROMPT_COUNTS}
+    select listed.id::text as id, data->>'name' as name, author, language, adds, added, mine, published_at, ${PROMPT_COUNTS}
     from listed, jsonb_array_elements(data->'prompts') as prompt
     order by place`;
   return summaries(rows as Row[]).map(({ published_at, ...pack }) => ({ ...pack, published: published_at.toISOString() }));
 }
 
 /** The pack as last published, or null if it is not on the marketplace. */
-export async function loadMarketPack(id: string): Promise<{ pack: Pack; accountId: string; downloadable: boolean } | null> {
+export async function loadMarketPack(id: string): Promise<{ pack: Pack; accountId: string } | null> {
   if (!isMarketId(id)) return null;
-  const [row] = await sql`select data, account_id, downloadable from market_packs where id = ${id}`;
-  return row ? { pack: row.data, accountId: String(row.account_id), downloadable: row.downloadable } : null;
+  const [row] = await sql`select data, account_id from market_packs where id = ${id}`;
+  return row ? { pack: row.data, accountId: String(row.account_id) } : null;
 }
 
 /** The ids of the marketplace packs the account added, which are all still on it. */

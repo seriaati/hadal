@@ -363,11 +363,8 @@ export const en = {
     publishPack: (pack: string) => `Publish ${pack} as a community pack`,
     unpublish: "Unpublish",
     unpublishPack: (pack: string) => `Take ${pack} out of the community packs`,
-    downloads: "Others may download it",
     /** What publishing means, read before the uploader agrees to it. */
     seen: "Anyone can find this pack among the community packs and play it in a room",
-    downloadable: "Anyone can download it, read its answers and change a copy of their own",
-    kept: "A copy someone downloaded stays theirs, even after you unpublish",
     unpublished: "Unpublishing takes it out of every player's packs",
     again: "What you upload later reaches the community packs only when you publish again",
     notPublished: (pack: string) => `${pack} was not published`,

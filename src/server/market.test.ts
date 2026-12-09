@@ -36,20 +36,20 @@ afterAll(async () => {
 test("a published pack is listed as it stood when published, until it is published again", async () => {
   const author = await account();
   await savePack(author.id, file("rivers", "Rivers"));
-  expect(await publishPack(author.id, "rivers", "en", true, en, null)).toEqual([]);
+  expect(await publishPack(author.id, "rivers", "en", en, null)).toEqual([]);
   await savePack(author.id, file("rivers", "Great rivers", "Congo"));
   const [listed] = await listedBy([author.name]);
-  expect(listed).toMatchObject({ name: "Rivers", author: author.name, language: "en", downloadable: true, adds: 0, prompts: 1 });
+  expect(listed).toMatchObject({ name: "Rivers", author: author.name, language: "en", adds: 0, prompts: 1 });
   expect((await loadMarketPack(listed!.id))!.pack.prompts[0]!.answers[0]!.text).toBe("Nile");
 
-  expect(await publishPack(author.id, "rivers", "en", false, en, null)).toEqual([]);
-  expect(await listedBy([author.name])).toMatchObject([{ id: listed!.id, name: "Great rivers", downloadable: false }]);
+  expect(await publishPack(author.id, "rivers", "en", en, null)).toEqual([]);
+  expect(await listedBy([author.name])).toMatchObject([{ id: listed!.id, name: "Great rivers" }]);
   expect((await loadMarketPack(listed!.id))!.pack.prompts[0]!.answers[0]!.text).toBe("Congo");
 });
 
 test("only a pack of the player's own can be published", async () => {
   const author = await account();
-  expect(await publishPack(author.id, "rivers", "en", true, en, null)).toBeNull();
+  expect(await publishPack(author.id, "rivers", "en", en, null)).toBeNull();
   expect(await listedBy([author.name])).toEqual([]);
 });
 
@@ -57,7 +57,7 @@ test("a pack added by others leaves their packs when its author takes it off the
   const author = await account();
   const player = await account();
   await savePack(author.id, file("rivers", "Rivers"));
-  await publishPack(author.id, "rivers", "en", true, en, null);
+  await publishPack(author.id, "rivers", "en", en, null);
   const { id } = (await listedBy([author.name]))[0]!;
   expect(await addMarketPack(player.id, id)).toEqual([]);
   expect(await listedBy([author.name], player.id, { added: true })).toMatchObject([{ id, added: true, mine: false, adds: 1 }]);
@@ -74,14 +74,14 @@ test("a pack added by others leaves their packs when its author takes it off the
 test("a pack the checks refuse is not published, nor is a refused update", async () => {
   const author = await account();
   await savePack(author.id, file("rivers", "Hentai rivers"));
-  expect(await publishPack(author.id, "rivers", "en", true, en, null)).toEqual(["the pack holds words community packs may not hold: hentai"]);
+  expect(await publishPack(author.id, "rivers", "en", en, null)).toEqual(["the pack holds words community packs may not hold: hentai"]);
   expect(await listedBy([author.name])).toEqual([]);
 
   await savePack(author.id, file("rivers", "Rivers"));
-  expect(await publishPack(author.id, "rivers", "en", true, en, null)).toEqual([]);
+  expect(await publishPack(author.id, "rivers", "en", en, null)).toEqual([]);
   await savePack(author.id, file("rivers", "Rivers", "Unfit"));
   const unfit = async () => "it is unfit";
-  expect(await publishPack(author.id, "rivers", "en", true, en, unfit)).toEqual(["Claude found it unfit as a community pack: it is unfit"]);
+  expect(await publishPack(author.id, "rivers", "en", en, unfit)).toEqual(["Claude found it unfit as a community pack: it is unfit"]);
   const [listed] = await listedBy([author.name]);
   expect((await loadMarketPack(listed!.id))!.pack.prompts[0]!.answers[0]!.text).toBe("Nile");
 });
@@ -90,7 +90,7 @@ test("an admin takes any pack off the marketplace", async () => {
   const author = await account();
   const player = await account();
   await savePack(author.id, file("rivers", "Rivers"));
-  await publishPack(author.id, "rivers", "en", true, en, null);
+  await publishPack(author.id, "rivers", "en", en, null);
   const { id } = (await listedBy([author.name]))[0]!;
   await addMarketPack(player.id, id);
   await takeDown(id);
@@ -101,7 +101,7 @@ test("an admin takes any pack off the marketplace", async () => {
 test("an author cannot add a pack they published to their packs", async () => {
   const author = await account();
   await savePack(author.id, file("rivers", "Rivers"));
-  await publishPack(author.id, "rivers", "en", true, en, null);
+  await publishPack(author.id, "rivers", "en", en, null);
   const { id } = (await listedBy([author.name]))[0]!;
   expect(await addMarketPack(author.id, id)).toEqual(["you published that pack: play it from your own packs"]);
   expect(await listedBy([author.name], author.id, { added: true })).toEqual([]);
@@ -110,7 +110,7 @@ test("an author cannot add a pack they published to their packs", async () => {
 test("removing the own pack leaves its published copy on the marketplace", async () => {
   const author = await account();
   await savePack(author.id, file("rivers", "Rivers"));
-  await publishPack(author.id, "rivers", "en", true, en, null);
+  await publishPack(author.id, "rivers", "en", en, null);
   await removePack(author.id, "rivers");
   expect(await listedBy([author.name])).toMatchObject([{ name: "Rivers" }]);
 });
@@ -119,7 +119,7 @@ test("the author's packs say whether and when each was published", async () => {
   const author = await account();
   await savePack(author.id, file("rivers", "Rivers"));
   await savePack(author.id, file("lakes", "Lakes"));
-  await publishPack(author.id, "rivers", "en", true, en, null);
+  await publishPack(author.id, "rivers", "en", en, null);
   const [{ id }] = await sql`select id::text from market_packs where account_id = ${author.id}`;
   const packs = await listPacks(author.id);
   expect(packs.find((pack) => pack.id === "rivers")!.market).toMatchObject({ id });
@@ -132,11 +132,11 @@ test("a player takes an added pack out again, and adds only so many", async () =
   const player = await account();
   for (let i = 0; i < MAX_PACKS; i++) {
     await savePack(author.id, file(`pack-${i}`, `Pack ${i}`));
-    await publishPack(author.id, `pack-${i}`, "en", true, en, null);
+    await publishPack(author.id, `pack-${i}`, "en", en, null);
   }
   // An author keeps only so many packs of their own, so the one too many is another's.
   await savePack(another.id, file("rivers", "Rivers"));
-  await publishPack(another.id, "rivers", "en", true, en, null);
+  await publishPack(another.id, "rivers", "en", en, null);
   // More than one look at the marketplace lists, so the ids come from the database.
   const ids = (await sql`select id::text from market_packs where account_id in (${author.id}, ${another.id}) order by id`).map((row: { id: string }) => row.id);
   for (const id of ids.slice(0, MAX_PACKS)) expect(await addMarketPack(player.id, id)).toEqual([]);
@@ -153,9 +153,9 @@ test("the marketplace is listed by language, newest or most added first, and sea
   await savePack(author.id, file("rivers", "Rivers"));
   await savePack(author.id, file("lakes", "Lakes"));
   await savePack(author.id, file("hanzi", "Hanzi"));
-  await publishPack(author.id, "rivers", "en", true, en, null);
-  await publishPack(author.id, "lakes", "en", true, en, null);
-  await publishPack(author.id, "hanzi", "zh-CN", true, en, null);
+  await publishPack(author.id, "rivers", "en", en, null);
+  await publishPack(author.id, "lakes", "en", en, null);
+  await publishPack(author.id, "hanzi", "zh-CN", en, null);
   const names = (packs: { name: string }[]) => packs.map((pack) => pack.name);
 
   expect(names(await listedBy([author.name], null, { language: "en" }))).toEqual(["Lakes", "Rivers"]);

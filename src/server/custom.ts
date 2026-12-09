@@ -8,16 +8,16 @@ import { PROMPT_COUNTS, summaries, type PromptRow } from "./summaries";
 export const MAX_PACKS = 100;
 
 export async function listPacks(accountId: string): Promise<OwnPackSummary[]> {
-  const listed = summaries<PromptRow & { created_at: Date; updated_at: Date; market: string | null; published_at: Date | null; language: Language | null; downloadable: boolean | null }>(await sql`
-    select p.id, p.data->>'name' as name, p.created_at, p.updated_at, m.id::text as market, m.published_at, m.language, m.downloadable, ${PROMPT_COUNTS}
+  const listed = summaries<PromptRow & { created_at: Date; updated_at: Date; market: string | null; published_at: Date | null; language: Language | null }>(await sql`
+    select p.id, p.data->>'name' as name, p.created_at, p.updated_at, m.id::text as market, m.published_at, m.language, ${PROMPT_COUNTS}
     from packs p left join market_packs m on m.account_id = p.account_id and m.pack_id = p.id, jsonb_array_elements(p.data->'prompts') as prompt
     where p.account_id = ${accountId}
     order by lower(p.data->>'name'), p.id`);
-  return listed.map(({ created_at, updated_at, market, published_at, language, downloadable, ...pack }) => ({
+  return listed.map(({ created_at, updated_at, market, published_at, language, ...pack }) => ({
     ...pack,
     created: created_at.toISOString(),
     updated: updated_at.toISOString(),
-    market: market && published_at && language ? { id: market, published: published_at.toISOString(), language, downloadable: !!downloadable } : null,
+    market: market && published_at && language ? { id: market, published: published_at.toISOString(), language } : null,
   }));
 }
 

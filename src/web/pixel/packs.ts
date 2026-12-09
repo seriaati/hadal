@@ -56,7 +56,7 @@ export class PacksPanel {
   private unwritten = "";
   private market: MarketPanel;
   /** What the pack being published is published as: chosen on the step that says what publishing means. */
-  private publishing: { language: Language; downloadable: boolean } = { language: "en", downloadable: true };
+  private publishing: { language: Language } = { language: "en" };
   /** Why the last publishing failed: what was tried, then why. */
   private unpublished: string[] = [];
 
@@ -218,7 +218,7 @@ export class PacksPanel {
           label: pack.market ? t().market.publishAgain : t().market.publish,
           says: t().market.publishPack(pack.name),
           press: () => {
-            this.publishing = pack.market ? { language: pack.market.language, downloadable: pack.market.downloadable } : { language: currentLanguage(), downloadable: true };
+            this.publishing = { language: pack.market?.language ?? currentLanguage() };
             this.unpublished = [];
             this.ui.go(this.publish, "publish:language");
           },
@@ -261,7 +261,7 @@ export class PacksPanel {
     const words = t().market;
     const pack = this.packs.find((one) => one.id === this.opened);
     if (!pack) return { title: words.publish, rows: [] };
-    const { language, downloadable } = this.publishing;
+    const { language } = this.publishing;
     const shiftLanguage = (way: -1 | 1) => {
       this.publishing.language = LANGUAGES[(LANGUAGES.indexOf(language) + way + LANGUAGES.length) % LANGUAGES.length]!;
     };
@@ -270,17 +270,8 @@ export class PacksPanel {
       busy: this.busy,
       rows: [
         { kind: "press", id: "publish:language", label: words.language, value: wordsIn(language).name, press: () => shiftLanguage(1), shift: shiftLanguage },
-        {
-          kind: "press",
-          id: "publish:downloads",
-          label: words.downloads,
-          value: downloadable ? t().rooms.on : t().rooms.off,
-          on: downloadable,
-          press: () => (this.publishing.downloadable = !downloadable),
-        },
         { kind: "gap" },
         { kind: "note", text: words.seen },
-        ...(downloadable ? [{ kind: "note", text: words.downloadable } as Part, { kind: "note", text: words.kept } as Part] : []),
         { kind: "note", text: words.unpublished },
         { kind: "note", text: words.again },
       ],

@@ -3,7 +3,7 @@ import { MAX_NAME_LENGTH, type MarketPackSummary, type MarketSort } from "../../
 import { currentLanguage, t } from "../language";
 import type { Part, Step, Ui } from "./ui";
 
-/** The marketplace: finding packs others published, adding them to the player's packs, downloading them and unpublishing one's own. */
+/** The marketplace: finding packs others published, adding them to the player's packs and unpublishing one's own. */
 export class MarketPanel {
   private found: MarketPackSummary[] = [];
   /** The marketplace packs the player added, which their packs list after their own. */
@@ -38,7 +38,7 @@ export class MarketPanel {
   open(pack: MarketPackSummary) {
     this.opened = pack;
     this.refused = [];
-    this.ui.go(this.pack, pack.added || pack.mine ? "market:download" : "market:add");
+    this.ui.go(this.pack, pack.mine ? "market:unpublish" : pack.added ? "market:takeOut" : "market:add");
   }
 
   async loadAdded() {
@@ -127,17 +127,6 @@ export class MarketPanel {
           : pack.added
           ? [{ kind: "press", id: "market:takeOut", label: words.takeOut, says: words.takeOutPack(pack.name), press: () => void this.change(pack, "DELETE") } as Part]
           : [{ kind: "action", id: "market:add", label: words.add, says: words.addPack(pack.name), press: () => void this.change(pack, "PUT") } as Part, { kind: "gap" } as Part]),
-        ...(pack.downloadable || pack.mine
-          ? [
-              {
-                kind: "press",
-                id: "market:download",
-                label: t().packs.download,
-                says: t().packs.downloadPack(pack.name),
-                press: () => Object.assign(document.createElement("a"), { href: `/api/market/${pack.id}`, download: "" }).click(),
-              } as Part,
-            ]
-          : []),
         ...(pack.mine || this.isAdmin()
           ? [
               {

@@ -417,12 +417,12 @@ const published = async (host: string) => {
   const author = await account();
   const pack = (text: string) => JSON.stringify({ id: "rivers", name: "Rivers", prompts: [{ id: "africa", text, answers: [{ text: "Nile", tier: "common" }, { text: "Okavango", tier: "gem" }] }] });
   await savePack(author, pack("Name a river in Africa"));
-  await publishPack(author, "rivers", "en", true, en, null);
+  await publishPack(author, "rivers", "en", en, null);
   const [{ id }] = await sql`select id::text from market_packs where account_id = ${author}`;
   expect(await addMarketPack(host, id)).toEqual([]);
   const republish = async (text: string) => {
     await savePack(author, pack(text));
-    await publishPack(author, "rivers", "en", true, en, null);
+    await publishPack(author, "rivers", "en", en, null);
   };
   return { id: id as string, republish, unpublish: () => unpublishPack(author, id) };
 };
