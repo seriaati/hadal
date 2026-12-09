@@ -349,8 +349,8 @@ const onPointer = (event: PointerEvent) => {
 };
 /** dragover comes several times a second while a file is held still; a drag that ends outside the page sends no dragleave in some browsers. */
 const FILE_OVER_MS = 1000;
-/** When a file was last held over the game, in milliseconds, or 0 once it has left or been let go. */
-let fileOver = 0;
+/** When a file was last held over the game, in milliseconds. Not 0 for "none": the first second of the page would count as held. */
+let fileOver = -Infinity;
 /** At the title only: a drop in a dive or a room would carry the player off into the packs. */
 const takesDrop = () => shown.phase === "title" && !multiplayer.lobby && !ending;
 const holdsFile = (event: DragEvent) => !!event.dataTransfer?.types.includes("Files");
@@ -363,12 +363,12 @@ addEventListener("dragover", (event: DragEvent) => {
   fileOver = performance.now();
 });
 addEventListener("dragleave", (event: DragEvent) => {
-  if (!event.relatedTarget) fileOver = 0;
+  if (!event.relatedTarget) fileOver = -Infinity;
 });
 addEventListener("drop", (event: DragEvent) => {
   if (!holdsFile(event)) return;
   event.preventDefault();
-  fileOver = 0;
+  fileOver = -Infinity;
   const files = [...event.dataTransfer!.files];
   if (files.length && takesDrop()) void packs.drop(files);
 });
