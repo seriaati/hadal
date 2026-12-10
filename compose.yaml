@@ -32,6 +32,8 @@ services:
       # with, claude-opus-5-5 if unset.
       HADAL_DAILY_KEY: ${HADAL_DAILY_KEY:-}
       HADAL_DAILY_MODEL: ${HADAL_DAILY_MODEL:-}
+      # 1 pauses the daily dive: it is hidden and no new days are written, while the monthly update and pack review go on.
+      HADAL_DAILY_OFF: ${HADAL_DAILY_OFF:-}
       # The client id of the instance's Discord app (Developer Portal > OAuth2), so the game can run as a Discord Activity.
       # With its client secret too, players sign in with Discord, there and on the website.
       HADAL_DISCORD_CLIENT_ID: ${HADAL_DISCORD_CLIENT_ID:-}

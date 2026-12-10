@@ -10,7 +10,7 @@ import { sql } from "./db";
 import { normalize, playOf } from "./game";
 import { tidy } from "./generate";
 import { MAX_PROMPT_LENGTH, validatePack } from "./packs";
-import { INSTANCE_KEY, SOURCE_SCHEMA, askOnce, guides, keyFailed, promptList, research, sourceProblems, text, toSources, type DraftedSource, type Spend } from "./research";
+import { DAILY_OFF, INSTANCE_KEY, SOURCE_SCHEMA, askOnce, guides, keyFailed, promptList, research, sourceProblems, text, toSources, type DraftedSource, type Spend } from "./research";
 import { updateIfDue } from "./updates";
 
 /** Attempts at a theme's prompt before the day asks one of the pack's own instead. */
@@ -342,7 +342,7 @@ export function startWriting(packs: () => Record<Language, Pack[]>, written: () 
     try {
       if (await absorbDays()) await written();
       if (await updateIfDue(client)) await written();
-      await writeDay(client, dayOf(Date.now() + DAY_MS), packs(), written);
+      if (!DAILY_OFF) await writeDay(client, dayOf(Date.now() + DAY_MS), packs(), written);
     } catch (error) {
       console.error("daily: the work failed", error);
     } finally {

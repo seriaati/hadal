@@ -27,6 +27,7 @@ import { channelHasRoom, lost, receive, usePrompts, type Member } from "./rooms"
 import { listSystemPacks, loadSystemPack, loadSystemPacks, saveSystemPack, seedSystemPacks } from "./system";
 import { countedInSwarm } from "./swarm";
 import { lastUpdate, saveSources, seedSources } from "./updates";
+import { DAILY_OFF } from "./research";
 import { startWriting } from "./writer";
 
 const PROMPTS_PER_GAME = 10;
@@ -37,8 +38,8 @@ const PROMPTS_PER_GAME = 10;
  */
 const DEV_MODE = process.env.HADAL_DEV_MODE === "1";
 const PRODUCTION = process.env.NODE_ENV === "production";
-/** The daily dive is offered with the instance's own Anthropic key, which writes its prompts, and always in developer mode. */
-const DAILY = DEV_MODE || !!process.env.HADAL_DAILY_KEY;
+/** The daily dive is offered with the instance's own Anthropic key, which writes its prompts, and in developer mode, unless HADAL_DAILY_OFF pauses it. */
+const DAILY = !DAILY_OFF && (DEV_MODE || !!process.env.HADAL_DAILY_KEY);
 const SESSION = "session";
 /** A random id the browser keeps, so that a room's ban holds a guest without an account, and their daily dive counts once. */
 const BROWSER = "browser";

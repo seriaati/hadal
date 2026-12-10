@@ -11,6 +11,8 @@ import type { Pack } from "../shared/types";
 import { FETCHES_PER_REQUEST, MAX_FETCHED_TOKENS, SEARCHES_PER_REQUEST } from "../shared/cost";
 
 export const INSTANCE_KEY = process.env.HADAL_DAILY_KEY;
+/** HADAL_DAILY_OFF=1 pauses the daily dive (hidden, and no new days written) while the key keeps its other work. */
+export const DAILY_OFF = process.env.HADAL_DAILY_OFF === "1";
 export const INSTANCE_MODEL = process.env.HADAL_DAILY_MODEL || "claude-opus-5-5";
 /** Requests in one conversation: the research, the answer, and a few rounds of fixing what the game refused. */
 const MAX_TURNS = 60;
